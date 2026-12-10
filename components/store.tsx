@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { dfs } from "@/lib/client";
+import { dfs, type ArchiveReport } from "@/lib/client";
 import { DEFAULT_GENERALISTS } from "@/lib/generalists";
 
 export interface Category { code: number; name?: string }
@@ -36,9 +36,14 @@ export interface Opportunity {
   rank: number | null;
   spamScore: number | null;
 }
-export interface LogEntry { at: string; endpoint: string; cost: number; info: string; error?: boolean }
+export interface LogEntry {
+  at: string; endpoint: string; cost: number; info: string; error?: boolean;
+  archive?: ArchiveReport;
+}
 
 export interface State {
+  /** Identifiant du projet : colonne run_id dans BigQuery. */
+  runId: string;
   niche: string;
   locationCode: number;
   languageCode: string;
@@ -66,7 +71,11 @@ export interface State {
   log: LogEntry[];
 }
 
+export const newRunId = () =>
+  `${new Date().toISOString().slice(0, 10)}-${Math.random().toString(36).slice(2, 8)}`;
+
 export const initialState: State = {
+  runId: "",
   niche: "",
   locationCode: 2250,
   languageCode: "fr",
@@ -106,11 +115,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<State>(initialState);
   const [busy, setBusy] = useState<string | null>(null);
   const loaded = useRef(false);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   useEffect(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) setState({ ...initialState, ...JSON.parse(raw) });
+      const saved = raw ? JSON.parse(raw) : {};
+      setState({ ...initialState, ...saved, runId: saved.runId || newRunId() });
     } catch {
       /* état corrompu : on repart de zéro */
     }
@@ -142,8 +154,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     async (endpoint, task, info) => {
       const at = new Date().toISOString();
       try {
-        const r = await dfs(endpoint, task);
-        log({ at, endpoint, cost: r.cost ?? 0, info });
+        const r = await dfs(endpoint, task, { runId: stateRef.current.runId, niche: stateRef.current.niche || undefined });
+        log({ at, endpoint, cost: r.cost ?? 0, info, archive: r.archive });
         return (r.result ?? []) as any[];
       } catch (e) {
         log({ at, endpoint, cost: 0, info: `${info} — ${(e as Error).message}`, error: true });
@@ -158,8 +170,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       value={{
         state,
         update,
-        reset: () => setState(initialState),
-        replace: (s) => setState({ ...initialState, ...s }),
+        reset: () => setState({ ...initialState, runId: newRunId() }),
+        replace: (s) => setState({ ...initialState, ...s, runId: s.runId || newRunId() }),
         call,
         busy,
         setBusy,

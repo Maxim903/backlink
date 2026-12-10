@@ -29,7 +29,12 @@ export default function Console() {
   );
 }
 
-interface Status { configured: boolean; login?: string; balance?: number | null; error?: string }
+interface Status {
+  configured: boolean; login?: string; balance?: number | null; error?: string;
+  archive?: { enabled: boolean; projectId: string; bucket: string; dataset: string; location: string };
+}
+
+const ARCHIVE_LABEL: Record<string, string> = { ok: "✓ archivé", partial: "⚠ partiel", error: "✕ échec", disabled: "—" };
 
 function Shell() {
   const { state, update, reset, replace, busy } = useStore();
@@ -39,6 +44,7 @@ function Shell() {
   const fileRef = useRef<HTMLInputElement>(null);
   const keptKeywords = useFilteredKeywords();
   const candidates = useCandidates();
+  const lastArchive = state.log.find((l) => l.archive)?.archive;
 
   const refreshStatus = () =>
     fetch("/api/status").then((r) => r.json()).then(setStatus).catch((e) => setStatus({ configured: false, error: String(e) }));
@@ -122,6 +128,25 @@ function Shell() {
         </div>
 
         <div className="side-block">
+          <div className="side-label">Archivage Google Cloud</div>
+          {!status?.archive ? (
+            <div className="muted small">…</div>
+          ) : status.archive.enabled ? (
+            <div className="small">
+              <div>JSON brut : <code>gs://{status.archive.bucket}/raw/</code></div>
+              <div>Tables : <code>{status.archive.dataset}.*</code></div>
+              <div className="muted">{status.archive.projectId} · {status.archive.location}</div>
+              {lastArchive && lastArchive.status !== "ok" && lastArchive.status !== "disabled" && (
+                <div className="error-text">Dernier archivage : {lastArchive.error}</div>
+              )}
+            </div>
+          ) : (
+            <div className="small muted">Désactivé (GCP_SERVICE_ACCOUNT_KEY absente).</div>
+          )}
+          <div className="small">run_id : <code>{state.runId}</code></div>
+        </div>
+
+        <div className="side-block">
           <div className="side-label">Projet</div>
           <div className="row tight wrap">
             <button className="btn ghost sm" onClick={exportProject}>Exporter</button>
@@ -142,7 +167,7 @@ function Shell() {
               <button className="btn ghost sm" onClick={() => update({ log: [], spent: 0 })}>Vider</button>
             </div>
             <table>
-              <thead><tr><th>Heure</th><th>Endpoint</th><th>Détail</th><th className="num">Coût</th></tr></thead>
+              <thead><tr><th>Heure</th><th>Endpoint</th><th>Détail</th><th className="num">Coût</th><th>Archive</th></tr></thead>
               <tbody>
                 {state.log.map((l, i) => (
                   <tr key={i} className={l.error ? "error-row" : undefined}>
@@ -150,6 +175,16 @@ function Shell() {
                     <td><code>{l.endpoint.replace("/v3/", "")}</code></td>
                     <td>{l.info}</td>
                     <td className="num">{fmt.usd(l.cost)}</td>
+                    <td
+                      className={l.archive?.status === "ok" ? "ok-text" : l.archive?.error ? "error-cell" : "muted"}
+                      title={
+                        l.archive?.error ??
+                        [l.archive?.rawUri, ...(l.archive?.tables ?? []).map((t) => `${t.table} : ${t.rows} lignes (${t.state})`)]
+                          .filter(Boolean).join("\n")
+                      }
+                    >
+                      {l.archive ? ARCHIVE_LABEL[l.archive.status] : "—"}
+                    </td>
                   </tr>
                 ))}
               </tbody>

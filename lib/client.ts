@@ -1,15 +1,27 @@
 // Utilitaires côté navigateur : appel du proxy /api/dfs, normalisation, CSV.
 
+export interface ArchiveReport {
+  status: "ok" | "partial" | "error" | "disabled";
+  rawUri?: string;
+  tables?: { table: string; rows: number; state: string; error?: string }[];
+  error?: string;
+}
+
 export interface DfsResponse<T = any> {
   cost: number;
   result: T[] | null;
+  archive?: ArchiveReport;
 }
 
-export async function dfs<T = any>(endpoint: string, task?: unknown): Promise<DfsResponse<T>> {
+export async function dfs<T = any>(
+  endpoint: string,
+  task?: unknown,
+  meta?: { runId?: string; niche?: string },
+): Promise<DfsResponse<T>> {
   const res = await fetch("/api/dfs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ endpoint, task }),
+    body: JSON.stringify({ endpoint, task, meta }),
   });
   const json = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
   if (!res.ok || json.error) throw new Error(json.error ?? `HTTP ${res.status}`);

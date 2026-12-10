@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { callDataForSeo, DfsError } from "@/lib/dataforseo";
+import { archiveCall, type ArchiveMeta } from "@/lib/archive";
 
 export const dynamic = "force-dynamic";
-// Les endpoints "live" de DataForSEO peuvent prendre quelques dizaines de secondes.
-export const maxDuration = 60;
+// Les endpoints "live" de DataForSEO peuvent prendre quelques dizaines de secondes,
+// plus quelques secondes d'archivage (bucket + BigQuery).
+export const maxDuration = 90;
 
 export async function POST(req: Request) {
-  let body: { endpoint?: string; task?: unknown };
+  let body: { endpoint?: string; task?: unknown; meta?: ArchiveMeta };
   try {
     body = await req.json();
   } catch {
@@ -16,8 +18,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Paramètre 'endpoint' manquant." }, { status: 400 });
   }
   try {
-    const data = await callDataForSeo(body.endpoint, body.task);
-    return NextResponse.json(data);
+    const { raw, ...data } = await callDataForSeo(body.endpoint, body.task);
+    const archive = await archiveCall(body.endpoint, body.task ?? null, raw, body.meta ?? {});
+    return NextResponse.json({ ...data, archive });
   } catch (e) {
     if (e instanceof DfsError) {
       return NextResponse.json({ error: e.message, code: e.code }, { status: e.status });

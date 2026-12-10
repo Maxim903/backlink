@@ -191,3 +191,6 @@ tr.error-row td { color: var(--danger); }
   .grid-2 { grid-template-columns: 1fr; }
   .main { padding: 20px 16px; }
 }
+.ok-text { color: #19804a; white-space: nowrap; }
+.error-cell { color: var(--danger); white-space: nowrap; cursor: help; }
+.sidebar code { color: #c9d4ff; font-size: 11px; word-break: break-all; }

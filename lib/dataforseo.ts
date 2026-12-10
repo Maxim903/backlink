@@ -39,6 +39,8 @@ export interface DfsTaskResult {
   result: unknown[] | null;
   statusCode: number;
   statusMessage: string;
+  /** Réponse complète de DataForSEO, pour l'archivage. */
+  raw: any;
 }
 
 export async function callDataForSeo(endpoint: string, task?: unknown): Promise<DfsTaskResult> {
@@ -87,5 +89,6 @@ export async function callDataForSeo(endpoint: string, task?: unknown): Promise<
     result: t.result ?? null,
     statusCode: t.status_code,
     statusMessage: t.status_message,
+    raw: json,
   };
 }
