@@ -194,3 +194,8 @@ tr.error-row td { color: var(--danger); }
 .ok-text { color: #19804a; white-space: nowrap; }
 .error-cell { color: var(--danger); white-space: nowrap; cursor: help; }
 .sidebar code { color: #c9d4ff; font-size: 11px; word-break: break-all; }
+.tree { list-style: none; padding: 0; margin: 0; }
+.tree-row { display: flex; gap: 6px; align-items: center; padding: 3px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.tree-toggle { width: 18px; flex: none; background: none; border: 0; cursor: pointer; color: var(--muted); font-size: 12px; padding: 0; }
+.picked { color: var(--accent); font-weight: 600; }
+.cat-results.tree li, .tree li { display: block; padding: 0; border: 0; }

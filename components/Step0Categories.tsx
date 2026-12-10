@@ -7,6 +7,32 @@ import { normalizeDomain, parseList } from "@/lib/client";
 
 const CATALOG_KEY = "backlink-console:categories-catalog";
 
+// Les noms de catégories Google sont en anglais : traduction des termes français courants.
+const FR_EN: Record<string, string[]> = {
+  avocat: ["attorney", "lawyer", "law firm"], avocats: ["attorney", "lawyer", "law firm"],
+  droit: ["law", "legal"], juridique: ["legal", "law"], justice: ["legal", "law", "court"],
+  juriste: ["legal"], tribunal: ["court"], notaire: ["notary"], divorce: ["divorce"],
+  famille: ["family"], travail: ["employment", "labor"], emploi: ["employment", "job"],
+  pénal: ["criminal"], penal: ["criminal"], immobilier: ["real estate"], entreprise: ["business"],
+  société: ["business", "corporate"], faillite: ["bankruptcy"], brevet: ["patent"],
+  marque: ["trademark", "intellectual property"], succession: ["wills", "estate"],
+  testament: ["wills"], assurance: ["insurance"], accident: ["accident", "injury"],
+  impôt: ["tax"], impots: ["tax"], fiscal: ["tax"], banque: ["bank"], crédit: ["credit", "loan"],
+  santé: ["health"], sante: ["health"], médecin: ["doctor", "physician"], voyage: ["travel"],
+  cinéma: ["movie", "film"], cinema: ["movie", "film"], film: ["movie", "film"], jeux: ["game"],
+  jeu: ["game"], musique: ["music"], divertissement: ["entertainment"], sport: ["sport"],
+  voiture: ["vehicle", "auto"], auto: ["auto", "vehicle"], mode: ["apparel", "fashion"],
+  beauté: ["beauty"], cuisine: ["cooking", "food"], restaurant: ["restaurant"], éducation: ["education"],
+  formation: ["education", "training"], informatique: ["computer", "software"], logiciel: ["software"],
+};
+
+function searchTerms(q: string): string[] {
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const terms = new Set<string>([q.trim().toLowerCase()]);
+  for (const w of words) for (const t of FR_EN[w] ?? []) terms.add(t);
+  return [...terms].filter(Boolean);
+}
+
 interface CatalogItem { category_code: number; category_name: string; category_code_parent: number | null }
 
 export default function Step0Categories() {
@@ -17,6 +43,8 @@ export default function Step0Categories() {
   const [domainCats, setDomainCats] = useState<{ path: number[]; etv: number | null; count: number | null }[]>([]);
   const [manual, setManual] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [reloadedAt, setReloadedAt] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -34,7 +62,8 @@ export default function Step0Categories() {
     try {
       const items = await call<CatalogItem>("/v3/dataforseo_labs/categories", undefined, "Référentiel des catégories Google");
       setCatalog(items);
-      localStorage.setItem(CATALOG_KEY, JSON.stringify(items));
+      setReloadedAt(new Date().toLocaleTimeString("fr-FR"));
+      try { localStorage.setItem(CATALOG_KEY, JSON.stringify(items)); } catch { /* quota */ }
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -84,10 +113,56 @@ export default function Step0Categories() {
   const results = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return [];
+    const terms = searchTerms(q);
     return catalog
-      .filter((c) => c.category_name.toLowerCase().includes(q) || String(c.category_code) === q)
+      .filter((c) => {
+        const name = c.category_name.toLowerCase();
+        return String(c.category_code) === q || terms.some((t) => name.includes(t));
+      })
       .slice(0, 200);
   }, [catalog, search]);
+
+  const children = useMemo(() => {
+    const m = new Map<number | null, CatalogItem[]>();
+    for (const c of catalog) {
+      const k = c.category_code_parent ?? null;
+      if (!m.has(k)) m.set(k, []);
+      m.get(k)!.push(c);
+    }
+    for (const list of m.values()) list.sort((a, b) => a.category_name.localeCompare(b.category_name));
+    return m;
+  }, [catalog]);
+
+  const toggle = (code: number) =>
+    setExpanded((s) => {
+      const n = new Set(s);
+      n.has(code) ? n.delete(code) : n.add(code);
+      return n;
+    });
+
+  const selectedCodes = new Set(state.categories.map((c) => c.code));
+
+  const renderTree = (parent: number | null, depth: number): React.ReactNode =>
+    (children.get(parent) ?? []).map((c) => {
+      const kids = children.get(c.category_code)?.length ?? 0;
+      const open = expanded.has(c.category_code);
+      return (
+        <li key={c.category_code}>
+          <div className="tree-row" style={{ paddingLeft: depth * 18 }}>
+            {kids ? (
+              <button className="tree-toggle" onClick={() => toggle(c.category_code)} aria-label={open ? "Replier" : "Déplier"}>
+                {open ? "▾" : "▸"}
+              </button>
+            ) : <span className="tree-toggle" />}
+            <button className="btn ghost sm" onClick={() => addCategories([c.category_code])} disabled={selectedCodes.has(c.category_code)} title="Ajouter">+</button>
+            <span className={selectedCodes.has(c.category_code) ? "picked" : undefined}>
+              <b>{c.category_code}</b> {c.category_name}{kids ? <span className="muted"> ({kids})</span> : null}
+            </span>
+          </div>
+          {open && kids > 0 && <ul className="tree">{renderTree(c.category_code, depth + 1)}</ul>}
+        </li>
+      );
+    });
 
   const pathLabel = (code: number | null): string => {
     if (!code) return "";
@@ -138,16 +213,37 @@ export default function Step0Categories() {
             </>
           ) : (
             <>
-              <input className="search wide" placeholder="ex. avocat, droit, cinéma, jeux…" value={search} onChange={(e) => setSearch(e.target.value)} />
-              <p className="hint">{catalog.length.toLocaleString("fr-FR")} catégories chargées (noms en anglais). <button className="link" onClick={loadCatalog}>Recharger</button></p>
-              <ul className="cat-results">
-                {results.map((c) => (
-                  <li key={c.category_code}>
-                    <button className="btn ghost sm" onClick={() => addCategories([c.category_code])} disabled={state.categories.some((x) => x.code === c.category_code)}>+</button>
-                    <span><b>{c.category_code}</b> {pathLabel(c.category_code)}</span>
-                  </li>
-                ))}
-              </ul>
+              <input
+                className="search wide"
+                placeholder="Rechercher : avocat, droit, divorce, law, attorney…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <p className="hint">
+                {catalog.length.toLocaleString("fr-FR")} catégories chargées (noms en anglais ; les mots français courants sont traduits).{" "}
+                <button className="link" disabled={!!busy} onClick={loadCatalog}>Recharger</button>
+                {reloadedAt && <span className="ok-text"> ✓ rechargé à {reloadedAt}</span>}
+              </p>
+              {search.trim() ? (
+                <>
+                  <p className="hint">
+                    {results.length ? `${results.length} résultat(s)` : "Aucun résultat : essayez un terme anglais (law, legal, attorney, family…)."}
+                  </p>
+                  <ul className="cat-results">
+                    {results.map((c) => (
+                      <li key={c.category_code}>
+                        <button className="btn ghost sm" onClick={() => addCategories([c.category_code])} disabled={selectedCodes.has(c.category_code)}>+</button>
+                        <span><b>{c.category_code}</b> {pathLabel(c.category_code)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <>
+                  <p className="hint">Parcourez l'arborescence (▸ pour déplier) ou tapez un mot ci-dessus.</p>
+                  <ul className="tree cat-results">{renderTree(null, 0)}</ul>
+                </>
+              )}
             </>
           )}
         </div>
