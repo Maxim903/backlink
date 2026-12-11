@@ -12,8 +12,9 @@ export const ALLOWED_ENDPOINTS: Record<string, "GET" | "POST"> = {
   "/v3/dataforseo_labs/google/keywords_for_categories/live": "POST",
   // Étape 2 – domaines (option A)
   "/v3/dataforseo_labs/google/serp_competitors/live": "POST",
-  // Étape 3 – force des domaines
+  // Étape 3 – force des domaines et trafic total (pertinence netlinking)
   "/v3/backlinks/bulk_ranks/live": "POST",
+  "/v3/dataforseo_labs/google/bulk_traffic_estimation/live": "POST",
   // Étape 4 – backlinks
   "/v3/backlinks/summary/live": "POST",
   "/v3/backlinks/backlinks/live": "POST",

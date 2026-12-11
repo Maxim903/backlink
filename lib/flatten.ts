@@ -79,6 +79,17 @@ export function flatten(endpoint: string, task: any, result: any[] | null, base:
         })),
       };
 
+    case "/v3/dataforseo_labs/google/bulk_traffic_estimation/live":
+      return {
+        domain_traffic: items.map((it) => ({
+          ...base, ...market,
+          target: domainOf(it.target) || null,
+          organic_etv: float(it.metrics?.organic?.etv),
+          organic_count: int(it.metrics?.organic?.count),
+          item: it,
+        })),
+      };
+
     case "/v3/backlinks/bulk_ranks/live":
       return {
         domain_ranks: items.map((it) => ({ ...base, target: domainOf(it.target) || null, rank: int(it.rank), item: it })),

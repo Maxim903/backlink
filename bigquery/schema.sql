@@ -99,3 +99,12 @@ CREATE TABLE IF NOT EXISTS `test-barometre-juridique.backlinks.domain_intersecti
 )
 PARTITION BY DATE(fetched_at) CLUSTER BY referring_domain
 OPTIONS (description = 'Étape 5 : opportunités, une ligne par (domaine référent, concurrent lié) (domain_intersection)');
+
+CREATE TABLE IF NOT EXISTS `test-barometre-juridique.backlinks.domain_traffic` (
+  request_id STRING, run_id STRING, niche STRING, fetched_at TIMESTAMP NOT NULL,
+  location_code INT64, language_code STRING, target STRING,
+  organic_etv FLOAT64, organic_count INT64,
+  item JSON
+)
+PARTITION BY DATE(fetched_at) CLUSTER BY target
+OPTIONS (description = 'Étapes 3 et 5 : trafic organique total estimé des sites (bulk_traffic_estimation)');

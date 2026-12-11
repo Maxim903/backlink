@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useStore, type Opportunity } from "./store";
 import { DataTable, ErrorBox, Field, StepHeader } from "./ui";
 import { fmt, normalizeDomain } from "@/lib/client";
+import { useTrafficEstimator } from "./useTraffic";
 
 const MAX_TARGETS = 20;
 
@@ -14,6 +15,30 @@ export default function Step5Opportunities() {
   const [minTargets, setMinTargets] = useState(2);
   const [excludeExisting, setExcludeExisting] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [inBandOnly, setInBandOnly] = useState(false);
+  const estimate = useTrafficEstimator();
+
+  const band = (o: Opportunity) =>
+    o.totalEtv == null ? "inconnu" : o.totalEtv > state.trafficMax ? "geant" : o.totalEtv < state.trafficMin ? "petit" : "ok";
+  const BAND_LABEL: Record<string, string> = { ok: "Dans la fourchette", geant: "Trop gros", petit: "Trop petit", inconnu: "–" };
+
+  const fetchTraffic = async () => {
+    setError(null);
+    setBusy("Estimation du trafic des sites sources…");
+    try {
+      const traffic = await estimate(state.opportunities.map((o) => o.domain));
+      update((s) => ({
+        opportunities: s.opportunities.map((o) => {
+          const t = traffic.get(o.domain);
+          return t ? { ...o, totalEtv: t.etv, totalKeywords: t.count } : o;
+        }),
+      }));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const targets = state.opportunityTargets.length
     ? state.opportunityTargets
@@ -70,7 +95,10 @@ export default function Step5Opportunities() {
     }
   };
 
-  const shown = state.opportunities.filter((o) => o.targetsCount >= minTargets);
+  const shown = state.opportunities.filter(
+    (o) => o.targetsCount >= minTargets && (!inBandOnly || band(o) === "ok"),
+  );
+  const hasTraffic = state.opportunities.some((o) => o.totalEtv != null);
 
   return (
     <section>
@@ -124,8 +152,19 @@ export default function Step5Opportunities() {
       <ErrorBox error={error} />
 
       <div className="card">
+        <div className="actions">
+          <button className="btn" disabled={!!busy || !state.opportunities.length} onClick={fetchTraffic}>
+            Estimer le trafic des sites
+          </button>
+          <span className="muted">{Math.ceil(state.opportunities.length / 1000)} appel(s)</span>
+          <label className="checkbox">
+            <input type="checkbox" checked={inBandOnly} disabled={!hasTraffic} onChange={(e) => setInBandOnly(e.target.checked)} />
+            Seulement les sites entre {fmt.int(state.trafficMin)} et {fmt.int(state.trafficMax)} visites/mois (réglage de l'étape 3)
+          </label>
+        </div>
         <DataTable
           rows={shown}
+          rowClass={(o) => (band(o) === "geant" || band(o) === "petit" ? "dim" : undefined)}
           rowKey={(o) => o.domain}
           exportName={`opportunites-${state.niche || "niche"}`}
           columns={[
@@ -135,6 +174,8 @@ export default function Step5Opportunities() {
             { key: "rank", label: "Rank", numeric: true },
             { key: "backlinks", label: "Liens vers concurrents", numeric: true, render: (o) => fmt.int(o.backlinks) },
             { key: "spamScore", label: "Spam", numeric: true },
+            { key: "totalEtv", label: "Trafic total", numeric: true, render: (o) => fmt.int(o.totalEtv) },
+            { key: "band", label: "Taille", value: (o) => BAND_LABEL[band(o)], render: (o) => <span className={`badge p-${band(o) === "ok" ? "cible" : band(o)}`}>{BAND_LABEL[band(o)]}</span> },
           ]}
           empty="Lancez la recherche pour voir les opportunités."
         />

@@ -7,18 +7,37 @@ Console de pilotage de la chaîne **niche → catégories Google → mots-clés 
 | 0 | Catégories de la niche | `dataforseo_labs/categories` (référentiel), `dataforseo_labs/google/categories_for_domain/live` |
 | 1 | Mots-clés | `dataforseo_labs/google/keywords_for_categories/live` |
 | 2 | Domaines concurrents | `dataforseo_labs/google/serp_competitors/live` (par lots) |
-| 3 | Nettoyage | côté code + `backlinks/bulk_ranks/live` (optionnel) |
+| 3 | Nettoyage et pertinence netlinking | côté code + `dataforseo_labs/google/bulk_traffic_estimation/live` + `backlinks/bulk_ranks/live` |
 | 4 | Backlinks | `backlinks/summary/live`, `backlinks/backlinks/live`, `backlinks/referring_domains/live` |
 | 5 | Opportunités | `backlinks/domain_intersection/live` |
 
-Marché par défaut : France (`location_code` 2250, `language_code` "fr"), modifiable dans la barre latérale.
+## Projets et marchés
+
+Chaque **projet** a son marché (`location_code` / `language_code`, France par défaut), ses catégories, ses réglages et ses résultats. Les projets sont enregistrés dans le navigateur (IndexedDB) et chaque appel est archivé dans BigQuery avec le `run_id` du projet.
+
+- **Changer de marché** sur un projet qui a déjà des résultats crée un nouveau projet (mêmes catégories et réglages) : l'ancien est conservé.
+- **Nouveau / Dupliquer / Supprimer / Exporter / Importer** dans la barre latérale. Supprimer ne touche pas aux données archivées dans BigQuery.
+- Le référentiel des catégories Google est le même pour tous les marchés : seule la sélection de catégories change d'un projet à l'autre.
+
+## Pertinence netlinking (étape 3)
+
+Le trafic organique **total** estimé de chaque site (`bulk_traffic_estimation`) permet d'écarter les sites géants et les trop petits :
+
+| Profil | Règle |
+|---|---|
+| Trop gros | trafic total > maximum (50 000 visites/mois par défaut) |
+| Trop petit | trafic total < minimum (100 par défaut) |
+| Cible netlinking | dans la fourchette et part des mots-clés du site dans la niche ≥ seuil (10 % par défaut) |
+| Peu spécialisé | dans la fourchette mais part de niche sous le seuil |
+
+Score 0–100 : 50 % spécialisation, 35 % adéquation à la fourchette de trafic (nulle à 3× hors fourchette), 15 % autorité (rank). La même fourchette sert à filtrer les sites sources à l'étape 5. Détail du calcul : `lib/netlinking.ts`.
 
 ## Fonctionnement
 
 - **Next.js (App Router)**. Le navigateur n'appelle jamais DataForSEO directement : il passe par `/api/dfs`, qui ajoute les identifiants côté serveur et n'autorise que les endpoints de la chaîne (`lib/dataforseo.ts`).
 - Un appel = une tâche. Les boucles (lots de mots-clés, pagination, un appel par domaine) sont pilotées par le navigateur : chaque fonction Vercel reste courte.
 - Chaque appel est **archivé dans Google Cloud** : JSON brut dans le bucket, tables aplaties dans BigQuery (voir plus bas).
-- L'état de travail de la console est gardé dans le **localStorage** du navigateur. Bouton *Exporter / Importer* pour sauvegarder ou transférer un projet (JSON). Chaque tableau s'exporte en CSV (séparateur `;`, compatible Excel FR).
+- Les projets de la console sont gardés dans le navigateur (**IndexedDB**). Bouton *Exporter / Importer* pour sauvegarder ou transférer un projet (JSON). Chaque tableau s'exporte en CSV (séparateur `;`, compatible Excel FR).
 - **Pilotage des coûts** : solde du compte (`appendix/user_data`), coût cumulé et journal de chaque appel.
 - Toute la console (pages + API) est protégée par une **authentification Basic** (`proxy.ts`).
 
@@ -38,6 +57,7 @@ Chaque appel DataForSEO fait par la console est archivé côté serveur :
 | `keywords` | 1 | un mot-clé |
 | `competitors` | 2 | un domaine pour un lot de mots-clés |
 | `domain_ranks` | 3 | un domaine |
+| `domain_traffic` | 3, 5 | trafic total estimé d'un site |
 | `backlink_summaries` | 4 | un domaine analysé |
 | `backlinks` | 4 | un backlink |
 | `referring_domains` | 4 | un domaine référent |

@@ -66,8 +66,14 @@ export default function Step2Competitors() {
         setProgress({ done: i + 1, total: batches.length });
       }
       update((s) => {
-        const ranks = new Map(s.competitors.map((c) => [c.domain, c.rank]));
-        return { competitors: flush().map((c) => ({ ...c, rank: ranks.get(c.domain) ?? null })) };
+        // Conserve les mesures déjà payées (rank, trafic total) des domaines retrouvés.
+        const prev = new Map(s.competitors.map((c) => [c.domain, c]));
+        return {
+          competitors: flush().map((c) => {
+            const p = prev.get(c.domain);
+            return { ...c, rank: p?.rank ?? null, totalEtv: p?.totalEtv, totalKeywords: p?.totalKeywords };
+          }),
+        };
       });
     } catch (e) {
       setError((e as Error).message);

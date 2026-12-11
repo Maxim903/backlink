@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { StoreProvider, useStore, type State } from "./store";
+import { useEffect, useState } from "react";
+import { StoreProvider, useStore } from "./store";
+import ProjectPanel from "./ProjectPanel";
+import { marketLabel } from "@/lib/markets";
 import { useFilteredKeywords } from "./Step1Keywords";
 import { useCandidates } from "./Step3Cleanup";
 import Step0Categories from "./Step0Categories";
@@ -37,11 +39,10 @@ interface Status {
 const ARCHIVE_LABEL: Record<string, string> = { ok: "✓ archivé", partial: "⚠ partiel", error: "✕ échec", disabled: "—" };
 
 function Shell() {
-  const { state, update, reset, replace, busy } = useStore();
+  const { state, update, busy, ready } = useStore();
   const [step, setStep] = useState(0);
   const [status, setStatus] = useState<Status | null>(null);
   const [showLog, setShowLog] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
   const keptKeywords = useFilteredKeywords();
   const candidates = useCandidates();
   const lastArchive = state.log.find((l) => l.archive)?.archive;
@@ -62,22 +63,6 @@ function Shell() {
     state.opportunities.length,
   ];
 
-  const exportProject = () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `projet-${state.niche || "niche"}.json`;
-    a.click();
-  };
-
-  const importProject = async (file: File) => {
-    try {
-      replace(JSON.parse(await file.text()) as State);
-    } catch {
-      alert("Fichier de projet invalide.");
-    }
-  };
-
   const { Comp } = STEPS[step];
 
   return (
@@ -87,7 +72,7 @@ function Shell() {
           <div className="brand-mark">↗</div>
           <div>
             <div className="brand-name">Console backlinks</div>
-            <div className="muted small">DataForSEO · {state.niche || "niche sans nom"}</div>
+            <div className="muted small">{state.niche || "niche sans nom"} · {marketLabel(state.locationCode, state.languageCode)}</div>
           </div>
         </div>
 
@@ -101,13 +86,7 @@ function Shell() {
           ))}
         </nav>
 
-        <div className="side-block">
-          <div className="side-label">Marché</div>
-          <div className="row tight">
-            <input className="narrow" type="number" value={state.locationCode} onChange={(e) => update({ locationCode: +e.target.value || 2250 })} aria-label="location_code" title="location_code (2250 = France)" />
-            <input className="narrow" value={state.languageCode} onChange={(e) => update({ languageCode: e.target.value })} aria-label="language_code" title="language_code" />
-          </div>
-        </div>
+        <ProjectPanel />
 
         <div className="side-block">
           <div className="side-label">Compte DataForSEO</div>
@@ -143,18 +122,8 @@ function Shell() {
           ) : (
             <div className="small muted">Désactivé (GCP_SERVICE_ACCOUNT_KEY absente).</div>
           )}
-          <div className="small">run_id : <code>{state.runId}</code></div>
         </div>
 
-        <div className="side-block">
-          <div className="side-label">Projet</div>
-          <div className="row tight wrap">
-            <button className="btn ghost sm" onClick={exportProject}>Exporter</button>
-            <button className="btn ghost sm" onClick={() => fileRef.current?.click()}>Importer</button>
-            <button className="btn ghost sm danger" onClick={() => confirm("Effacer toutes les données du projet ?") && reset()}>Réinitialiser</button>
-          </div>
-          <input ref={fileRef} type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && importProject(e.target.files[0])} />
-        </div>
       </aside>
 
       <main className="main">
@@ -192,7 +161,7 @@ function Shell() {
           </div>
         )}
 
-        <Comp />
+        {ready ? <Comp key={state.runId} /> : <p className="muted">Chargement des projets…</p>}
 
         <div className="step-nav">
           <button className="btn ghost" disabled={step === 0} onClick={() => setStep(step - 1)}>← {STEPS[step - 1]?.title ?? ""}</button>
