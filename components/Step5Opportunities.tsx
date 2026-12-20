@@ -1,36 +1,116 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useStore, type Opportunity } from "./store";
-import { DataTable, ErrorBox, Field, StepHeader } from "./ui";
-import { fmt, normalizeDomain } from "@/lib/client";
+import { useStore } from "./store";
+import { DataTable, ErrorBox, Field, Progress, StepHeader } from "./ui";
+import { fmt, normalizeDomain, parseList } from "@/lib/client";
+import { linkingDomains, pairKey, pairsFromIntersection, pairsFromLocal, peersOf, sortPairs, type Pair, type PairMethod } from "@/lib/pairs";
 import { useTrafficEstimator } from "./useTraffic";
 
-const MAX_TARGETS = 20;
+/** Limite de l'API domain_intersection : 20 domaines par appel. */
+const MAX_PEERS = 20;
+const NONE = "__aucune__";
+
+const BAND_LABEL: Record<string, string> = { ok: "Dans la fourchette", geant: "Trop gros", petit: "Trop petit", inconnu: "–" };
 
 export default function Step5Opportunities() {
   const { state, update, call, busy, setBusy } = useStore();
-  const [limit, setLimit] = useState(500);
-  const [intersectionMode, setIntersectionMode] = useState<"all" | "partial">("partial");
-  const [minTargets, setMinTargets] = useState(2);
-  const [excludeExisting, setExcludeExisting] = useState(true);
+  const [limit, setLimit] = useState(1000);
+  const [onlyNew, setOnlyNew] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number; label?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Filtres d'affichage
+  const [targetFilter, setTargetFilter] = useState("");
+  const [minPeers, setMinPeers] = useState(2);
+  const [maxSpam, setMaxSpam] = useState(100);
   const [inBandOnly, setInBandOnly] = useState(false);
   const estimate = useTrafficEstimator();
 
-  const band = (o: Opportunity) =>
-    o.totalEtv == null ? "inconnu" : o.totalEtv > state.trafficMax ? "geant" : o.totalEtv < state.trafficMin ? "petit" : "ok";
-  const BAND_LABEL: Record<string, string> = { ok: "Dans la fourchette", geant: "Trop gros", petit: "Trop petit", inconnu: "–" };
+  const pool = state.selectedDomains;
+  const extra = useMemo(
+    () => [...new Set(parseList(state.pairExtra).map(normalizeDomain).filter(Boolean))],
+    [state.pairExtra],
+  );
+  const chosen = useMemo(
+    () => new Set(state.pairTargets.length ? state.pairTargets : pool),
+    [state.pairTargets, pool],
+  );
+  const targets = useMemo(() => [...new Set([...pool.filter((d) => chosen.has(d)), ...extra])], [pool, chosen, extra]);
+  const todo = onlyNew ? targets.filter((t) => !state.pairRuns[t]) : targets;
+  const maxPeers = Math.min(state.pairMethod === "A" ? MAX_PEERS : 1000, Math.max(1, state.pairMaxPeers));
+
+  // Méthode B : couverture des données de l'étape 4
+  const withData = useMemo(
+    () => new Set(Object.keys(state.backlinks).filter((d) => linkingDomains(state.backlinks[d]) !== null)),
+    [state.backlinks],
+  );
+  const poolWithData = pool.filter((d) => withData.has(d)).length;
+  const targetsVerified = todo.filter((t) => withData.has(t)).length;
+
+  const toggleTarget = (d: string) => {
+    const cur = [...chosen].filter((x) => x !== NONE);
+    const next = chosen.has(d) ? cur.filter((x) => x !== d) : [...cur, d];
+    // Liste vide = toutes les cibles : « aucune » est notée par un marqueur.
+    update({ pairTargets: next.length ? next : [NONE] });
+  };
+
+  /** Remplace les couples d'une cible par ceux du nouveau calcul. */
+  const store = (target: string, pairs: Pair[], peers: string[], method: PairMethod, unverified?: boolean) =>
+    update((s) => ({
+      pairs: [...s.pairs.filter((p) => p.target !== target), ...pairs],
+      pairRuns: { ...s.pairRuns, [target]: { at: new Date().toISOString(), method, peers, count: pairs.length, unverified } },
+    }));
+
+  const run = async () => {
+    if (!todo.length) return;
+    setError(null);
+    const errors: string[] = [];
+    if (state.pairMethod === "B") {
+      for (const t of todo) {
+        const peers = peersOf(t, pool, maxPeers);
+        const r = pairsFromLocal(t, peers, state.backlinks);
+        if (!r.peersWithData.length) { errors.push(`${t} : aucun pair n'a de domaines référents récupérés (étape 4).`); continue; }
+        store(t, r.pairs, r.peersWithData, "B", r.unverified);
+      }
+      setError(errors.length ? errors.join("\n") : null);
+      return;
+    }
+    setBusy("Recherche des couples (domain_intersection)…");
+    setProgress({ done: 0, total: todo.length });
+    for (let i = 0; i < todo.length; i++) {
+      const t = todo[i];
+      const peers = peersOf(t, pool, maxPeers);
+      if (peers.length < 2) { errors.push(`${t} : il faut au moins 2 pairs (sélectionnez d'autres domaines à l'étape 3).`); continue; }
+      try {
+        const task: Record<string, unknown> = {
+          targets: Object.fromEntries(peers.map((p, j) => [String(j + 1), p])),
+          exclude_targets: [t],
+          intersection_mode: "partial",
+          limit,
+        };
+        const res = await call<any>("/v3/backlinks/domain_intersection/live", task, `Couples pour ${t} (${peers.length} pairs)`);
+        store(t, pairsFromIntersection(t, peers, res[0]?.items ?? []), peers, "A");
+      } catch (e) {
+        errors.push(`${t} : ${(e as Error).message}`);
+      }
+      setProgress({ done: i + 1, total: todo.length });
+    }
+    setError(errors.length ? errors.join("\n") : null);
+    setBusy(null);
+  };
+
+  const sources = useMemo(() => [...new Set(state.pairs.map((p) => p.source))], [state.pairs]);
+  const missingTraffic = sources.filter((d) => !state.pairs.some((p) => p.source === d && p.totalEtv != null));
 
   const fetchTraffic = async () => {
     setError(null);
-    setBusy("Estimation du trafic des sites sources…");
+    setBusy("Estimation du trafic des domaines sources…");
     try {
-      const traffic = await estimate(state.opportunities.map((o) => o.domain));
+      const traffic = await estimate(missingTraffic, (done, total) => setProgress({ done, total, label: "Trafic" }));
       update((s) => ({
-        opportunities: s.opportunities.map((o) => {
-          const t = traffic.get(o.domain);
-          return t ? { ...o, totalEtv: t.etv, totalKeywords: t.count } : o;
+        pairs: s.pairs.map((p) => {
+          const t = traffic.get(p.source);
+          return t ? { ...p, totalEtv: t.etv, totalKeywords: t.count } : p;
         }),
       }));
     } catch (e) {
@@ -40,146 +120,186 @@ export default function Step5Opportunities() {
     }
   };
 
-  const targets = state.opportunityTargets.length
-    ? state.opportunityTargets
-    : state.selectedDomains.slice(0, MAX_TARGETS);
-  const chosen = useMemo(() => new Set(targets), [targets]);
+  const band = (p: Pair) =>
+    p.totalEtv == null ? "inconnu" : p.totalEtv > state.trafficMax ? "geant" : p.totalEtv < state.trafficMin ? "petit" : "ok";
+  const hasTraffic = state.pairs.some((p) => p.totalEtv != null);
 
-  const toggleTarget = (d: string) => {
-    const next = chosen.has(d) ? targets.filter((t) => t !== d) : [...targets, d].slice(0, MAX_TARGETS);
-    update({ opportunityTargets: next });
-  };
-
-  const run = async () => {
-    if (targets.length < 2) return;
-    setError(null);
-    setBusy("Recherche des opportunités…");
-    const me = normalizeDomain(state.myDomain);
-    const task: Record<string, unknown> = {
-      targets: Object.fromEntries(targets.map((t, i) => [String(i + 1), t])),
-      intersection_mode: intersectionMode,
-      limit,
-    };
-    if (me && excludeExisting) task.exclude_targets = [me];
-    try {
-      const res = await call<any>("/v3/backlinks/domain_intersection/live", task, `Intersection de ${targets.length} concurrents`);
-      const targetSet = new Set(targets);
-      const opportunities: Opportunity[] = (res[0]?.items ?? [])
-        .map((it: any) => {
-          const inter = it.domain_intersection ?? {};
-          const linked: string[] = [];
-          let domain = "";
-          let backlinks = 0;
-          let rank: number | null = null;
-          let spam: number | null = null;
-          for (const [idx, entry] of Object.entries<any>(inter)) {
-            if (!entry) continue;
-            linked.push(targets[Number(idx) - 1] ?? idx);
-            // Le domaine référent est le champ qui ne correspond pas à l'une des cibles.
-            const candidate = [entry.domain, entry.referring_domain, entry.target]
-              .map((v) => (typeof v === "string" ? normalizeDomain(v) : ""))
-              .find((v) => v && !targetSet.has(v));
-            if (candidate) domain = candidate;
-            backlinks += Number(entry.backlinks ?? 0);
-            if (typeof entry.rank === "number") rank = Math.max(rank ?? 0, entry.rank);
-            if (typeof entry.backlinks_spam_score === "number") spam = Math.max(spam ?? 0, entry.backlinks_spam_score);
-          }
-          return { domain, linkedTargets: linked, targetsCount: linked.length, backlinks, rank, spamScore: spam };
-        })
-        .filter((o: Opportunity) => o.domain);
-      update({ opportunities });
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const shown = state.opportunities.filter(
-    (o) => o.targetsCount >= minTargets && (!inBandOnly || band(o) === "ok"),
+  const shown = useMemo(
+    () =>
+      sortPairs(state.pairs).filter(
+        (p) =>
+          (!targetFilter || p.target === targetFilter) &&
+          p.peersCount >= minPeers &&
+          (p.spamScore ?? 0) <= maxSpam &&
+          (!inBandOnly || band(p) === "ok"),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.pairs, targetFilter, minPeers, maxSpam, inBandOnly, state.trafficMin, state.trafficMax],
   );
-  const hasTraffic = state.opportunities.some((o) => o.totalEtv != null);
+
+  const runTargets = Object.keys(state.pairRuns).sort();
+  const shownPerTarget = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of shown) m.set(p.target, (m.get(p.target) ?? 0) + 1);
+    return m;
+  }, [shown]);
 
   return (
     <section>
-      <StepHeader n={5} title="Opportunités de liens" endpoint="POST /v3/backlinks/domain_intersection/live">
-        Les sites qui font des liens vers plusieurs concurrents mais pas vers vous : vos meilleures pistes de backlinks.
+      <StepHeader n={5} title="Couples cible ← source" endpoint="POST /v3/backlinks/domain_intersection/live">
+        Pour chaque domaine cible : les sites qui font des liens vers d&apos;autres sites de la niche (ses pairs) mais
+        pas encore vers lui. Chaque ligne est un couple à proposer en intermédiation.
       </StepHeader>
 
       <div className="card">
-        <div className="form-grid">
-          <Field label="Votre site" hint="Exclu des résultats (exclude_targets).">
-            <input value={state.myDomain} onChange={(e) => update({ myDomain: e.target.value })} placeholder="votresite.fr" />
-          </Field>
-          <Field label="Mode d'intersection" hint="partial : au moins un concurrent ; all : tous les concurrents.">
-            <select value={intersectionMode} onChange={(e) => setIntersectionMode(e.target.value as any)}>
-              <option value="partial">partial</option>
-              <option value="all">all</option>
+        <h2>Domaines cibles ({targets.length})</h2>
+        {pool.length === 0 ? (
+          <p className="muted">Sélectionnez des domaines à l&apos;étape 3 : ils servent de cibles et de pairs.</p>
+        ) : (
+          <>
+            <div className="actions">
+              <span className="muted small grow">Domaines sélectionnés à l&apos;étape 3 (cliquer pour inclure / exclure comme cible) :</span>
+              <button className="link small" onClick={() => update({ pairTargets: [] })}>Toutes</button>
+              <button className="link small" onClick={() => update({ pairTargets: [NONE] })}>Aucune</button>
+            </div>
+            <div className="chips">
+              {pool.map((d) => (
+                <button key={d} className={`chip toggle ${chosen.has(d) ? "on" : ""}`} onClick={() => toggleTarget(d)}
+                  title={state.pairRuns[d] ? `${state.pairRuns[d].count} couples (méthode ${state.pairRuns[d].method}, ${fmt.date(state.pairRuns[d].at)})` : "Pas encore calculé"}>
+                  {d}{state.pairRuns[d] ? ` · ${state.pairRuns[d].count}` : ""}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <Field label="Autres domaines cibles (clients hors sélection)" hint="Un par ligne. Leurs pairs sont les domaines sélectionnés à l'étape 3.">
+          <textarea rows={3} value={state.pairExtra} onChange={(e) => update({ pairExtra: e.target.value })} placeholder={"client1.fr\nclient2.fr"} />
+        </Field>
+
+        <div className="form-grid mt">
+          <Field label="Méthode">
+            <select value={state.pairMethod} onChange={(e) => update({ pairMethod: e.target.value as PairMethod })}>
+              <option value="A">A · DataForSEO (domain_intersection)</option>
+              <option value="B">B · Calcul local (données de l&apos;étape 4)</option>
             </select>
           </Field>
-          <Field label="Résultats (limit)">
-            <input type="number" min={1} max={1000} value={limit} onChange={(e) => setLimit(Math.min(1000, Math.max(1, +e.target.value || 1)))} />
+          <Field label="Pairs par cible (max)" hint={state.pairMethod === "A" ? "20 au plus (limite de l'API), pris dans l'ordre de l'étape 3." : "Pris dans l'ordre de l'étape 3."}>
+            <input type="number" min={1} max={state.pairMethod === "A" ? MAX_PEERS : 1000} value={state.pairMaxPeers}
+              onChange={(e) => update({ pairMaxPeers: Math.max(1, +e.target.value || 1) })} />
           </Field>
-          <Field label="Concurrents liés minimum" hint="Filtre d'affichage.">
-            <input type="number" min={1} max={MAX_TARGETS} value={minTargets} onChange={(e) => setMinTargets(Math.max(1, +e.target.value || 1))} />
-          </Field>
+          {state.pairMethod === "A" && (
+            <Field label="Sources par cible (limit)" hint="1 000 au plus.">
+              <input type="number" min={1} max={1000} value={limit} onChange={(e) => setLimit(Math.min(1000, Math.max(1, +e.target.value || 1)))} />
+            </Field>
+          )}
         </div>
-        <label className="checkbox">
-          <input type="checkbox" checked={excludeExisting} onChange={(e) => setExcludeExisting(e.target.checked)} />
-          Exclure les sites qui font déjà un lien vers votre site
-        </label>
 
-        <h2 className="mt">Concurrents ciblés ({targets.length}/{MAX_TARGETS})</h2>
-        {state.selectedDomains.length === 0 ? (
-          <p className="muted">Sélectionnez des domaines à l'étape 3.</p>
+        {state.pairMethod === "A" ? (
+          <p className="muted small">
+            1 appel par cible. Les sources qui font déjà un lien vers la cible sont exclues par l&apos;API (<code>exclude_targets</code>).
+            L&apos;appel renvoie au plus {fmt.int(limit)} sources par cible, dans l&apos;ordre de l&apos;API : avec beaucoup de pairs, toutes
+            les sources ne sont pas forcément renvoyées.
+          </p>
         ) : (
-          <div className="chips">
-            {state.selectedDomains.map((d) => (
-              <button key={d} className={`chip toggle ${chosen.has(d) ? "on" : ""}`} onClick={() => toggleTarget(d)}>
-                {d}
-              </button>
-            ))}
-          </div>
+          <p className="muted small">
+            Aucun appel : utilise les domaines référents et backlinks déjà récupérés à l&apos;étape 4.
+            Pairs avec données : <b>{poolWithData}/{pool.length}</b>. Cibles dont les liens existants sont vérifiables :{" "}
+            <b>{targetsVerified}/{todo.length}</b>
+            {targetsVerified < todo.length && " (pour les autres, une source peut déjà faire un lien vers la cible : marquées ⚠)"}.
+            La couverture dépend du nombre de domaines référents récupérés par domaine.
+          </p>
         )}
+
         <div className="actions">
-          <button className="btn primary" disabled={!!busy || targets.length < 2} onClick={run}>
-            Trouver les opportunités
+          <button className="btn primary" disabled={!!busy || !todo.length} onClick={run}>
+            Calculer les couples ({todo.length} cible{todo.length > 1 ? "s" : ""})
           </button>
-          <span className="muted">1 appel · 2 concurrents minimum</span>
+          <label className="checkbox">
+            <input type="checkbox" checked={onlyNew} onChange={(e) => setOnlyNew(e.target.checked)} />
+            Seulement les cibles pas encore calculées
+          </label>
+          <span className="muted">{state.pairMethod === "A" ? `${todo.length} appel(s)` : "0 appel"}</span>
         </div>
+        {progress && busy && <Progress {...progress} />}
       </div>
 
       <ErrorBox error={error} />
 
       <div className="card">
         <div className="actions">
-          <button className="btn" disabled={!!busy || !state.opportunities.length} onClick={fetchTraffic}>
-            Estimer le trafic des sites
+          <h2 className="grow">Couples ({fmt.int(shown.length)} affichés / {fmt.int(state.pairs.length)})</h2>
+          <button className="btn" disabled={!!busy || !missingTraffic.length} onClick={fetchTraffic}>
+            Estimer le trafic des sources
           </button>
-          <span className="muted">{Math.ceil(state.opportunities.length / 1000)} appel(s)</span>
-          <label className="checkbox">
-            <input type="checkbox" checked={inBandOnly} disabled={!hasTraffic} onChange={(e) => setInBandOnly(e.target.checked)} />
-            Seulement les sites entre {fmt.int(state.trafficMin)} et {fmt.int(state.trafficMax)} visites/mois (réglage de l'étape 3)
-          </label>
+          <span className="muted">{Math.ceil(missingTraffic.length / 1000)} appel(s)</span>
+          <button className="btn ghost sm danger" disabled={!!busy || !state.pairs.length}
+            onClick={() => confirm("Effacer tous les couples calculés ?") && update({ pairs: [], pairRuns: {} })}>
+            Effacer
+          </button>
         </div>
+
+        <div className="form-grid">
+          <Field label="Cible">
+            <select value={targetFilter} onChange={(e) => setTargetFilter(e.target.value)}>
+              <option value="">Toutes ({runTargets.length})</option>
+              {runTargets.map((t) => (
+                <option key={t} value={t}>{t} ({shownPerTarget.get(t) ?? 0})</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Pairs liés minimum" hint="La source fait des liens vers au moins N pairs.">
+            <input type="number" min={1} value={minPeers} onChange={(e) => setMinPeers(Math.max(1, +e.target.value || 1))} />
+          </Field>
+          <Field label="Spam score maximum">
+            <input type="number" min={0} max={100} value={maxSpam} onChange={(e) => setMaxSpam(Math.min(100, Math.max(0, +e.target.value || 0)))} />
+          </Field>
+        </div>
+        <label className="checkbox">
+          <input type="checkbox" checked={inBandOnly} disabled={!hasTraffic} onChange={(e) => setInBandOnly(e.target.checked)} />
+          Seulement les sources entre {fmt.int(state.trafficMin)} et {fmt.int(state.trafficMax)} visites/mois (réglage de l&apos;étape 3)
+        </label>
+
         <DataTable
           rows={shown}
-          rowClass={(o) => (band(o) === "geant" || band(o) === "petit" ? "dim" : undefined)}
-          rowKey={(o) => o.domain}
-          exportName={`opportunites-${state.niche || "niche"}`}
+          rowKey={pairKey}
+          rowClass={(p) => (band(p) === "geant" || band(p) === "petit" ? "dim" : undefined)}
+          exportName={`couples-${state.niche || "niche"}`}
           columns={[
-            { key: "domain", label: "Site", render: (o) => <a href={`https://${o.domain}`} target="_blank" rel="noreferrer noopener">{o.domain}</a> },
-            { key: "targetsCount", label: "Concurrents liés", numeric: true },
-            { key: "linkedTargets", label: "Lesquels", value: (o) => o.linkedTargets.join(", ") },
+            { key: "target", label: "Cible" },
+            { key: "source", label: "Source", render: (p) => <a href={`https://${p.source}`} target="_blank" rel="noreferrer noopener">{p.source}</a> },
+            { key: "peersCount", label: "Pairs liés", numeric: true },
+            { key: "peers", label: "Lesquels", value: (p) => p.peers.join(", ") },
             { key: "rank", label: "Rank", numeric: true },
-            { key: "backlinks", label: "Liens vers concurrents", numeric: true, render: (o) => fmt.int(o.backlinks) },
+            { key: "backlinks", label: "Liens vers pairs", numeric: true, render: (p) => fmt.int(p.backlinks) },
             { key: "spamScore", label: "Spam", numeric: true },
-            { key: "totalEtv", label: "Trafic total", numeric: true, render: (o) => fmt.int(o.totalEtv) },
-            { key: "band", label: "Taille", value: (o) => BAND_LABEL[band(o)], render: (o) => <span className={`badge p-${band(o) === "ok" ? "cible" : band(o)}`}>{BAND_LABEL[band(o)]}</span> },
+            { key: "totalEtv", label: "Trafic source", numeric: true, render: (p) => fmt.int(p.totalEtv) },
+            { key: "band", label: "Taille", value: (p) => BAND_LABEL[band(p)], render: (p) => <span className={`badge p-${band(p) === "ok" ? "cible" : band(p)}`}>{BAND_LABEL[band(p)]}</span> },
+            {
+              key: "method", label: "Méthode", value: (p) => p.method + (p.unverified ? " (lien existant non vérifié)" : ""),
+              render: (p) => <span title={p.unverified ? "Méthode B : pas de domaines référents récupérés pour la cible, la source fait peut-être déjà un lien vers elle." : undefined}>{p.method}{p.unverified ? " ⚠" : ""}</span>,
+            },
           ]}
-          empty="Lancez la recherche pour voir les opportunités."
+          empty="Calculez les couples pour les voir ici."
         />
       </div>
+
+      {state.opportunities.length > 0 && (
+        <details className="card">
+          <summary className="muted">Ancien résultat (mode « mon site contre mes concurrents ») : {fmt.int(state.opportunities.length)} opportunités</summary>
+          <DataTable
+            rows={state.opportunities}
+            rowKey={(o) => o.domain}
+            exportName={`opportunites-${state.niche || "niche"}`}
+            columns={[
+              { key: "domain", label: "Site" },
+              { key: "targetsCount", label: "Concurrents liés", numeric: true },
+              { key: "linkedTargets", label: "Lesquels", value: (o) => o.linkedTargets.join(", ") },
+              { key: "rank", label: "Rank", numeric: true },
+              { key: "spamScore", label: "Spam", numeric: true },
+            ]}
+          />
+        </details>
+      )}
     </section>
   );
 }

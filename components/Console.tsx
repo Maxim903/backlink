@@ -21,7 +21,7 @@ const STEPS = [
   { title: "Domaines", Comp: Step2Competitors },
   { title: "Nettoyage", Comp: Step3Cleanup },
   { title: "Backlinks", Comp: Step4Backlinks },
-  { title: "Opportunités", Comp: Step5Opportunities },
+  { title: "Couples", Comp: Step5Opportunities },
 ];
 
 export default function Console() {
@@ -62,7 +62,7 @@ function Shell() {
     state.competitors.length,
     state.selectedDomains.length || candidates.length,
     Object.values(state.backlinks).filter((b) => b.summary || b.backlinks || b.referring).length,
-    state.opportunities.length,
+    state.pairs.length || state.opportunities.length,
   ];
 
   const { Comp } = STEPS[step];

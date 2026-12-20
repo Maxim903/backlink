@@ -96,10 +96,10 @@ export default function History({ onOpened }: { onOpened: () => void }) {
     const cur = map.get(state.runId);
     if (cur) {
       cur.backlinks = Object.keys(state.backlinks).length;
-      cur.opportunities = state.opportunities.length;
+      cur.opportunities = state.pairs.length || state.opportunities.length;
     }
     return [...map.values()].sort((a, b) => b.lastActivity.localeCompare(a.lastActivity));
-  }, [remote, projects, cloud.savedAt, state.runId, state.backlinks, state.opportunities]);
+  }, [remote, projects, cloud.savedAt, state.runId, state.backlinks, state.opportunities, state.pairs]);
 
   const counts = useMemo(() => ({
     total: rows.length,
@@ -161,7 +161,7 @@ export default function History({ onOpened }: { onOpened: () => void }) {
     { key: "keywords", label: "Mots-clés", numeric: true, render: (r) => fmt.int(r.keywords ?? undefined) },
     { key: "domains", label: "Domaines", numeric: true, render: (r) => fmt.int(r.domains ?? undefined) },
     { key: "backlinks", label: "Sites analysés", numeric: true, render: (r) => fmt.int(r.backlinks ?? undefined) },
-    { key: "opportunities", label: "Opportunités", numeric: true, render: (r) => fmt.int(r.opportunities ?? undefined) },
+    { key: "opportunities", label: "Couples", numeric: true, render: (r) => fmt.int(r.opportunities ?? undefined) },
     { key: "calls", label: "Appels", numeric: true, render: (r) => fmt.int(r.calls ?? undefined) },
     { key: "cost", label: "Coût", numeric: true, render: (r) => fmt.usd(r.cost ?? undefined) },
     {
