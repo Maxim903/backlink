@@ -52,7 +52,7 @@ Détail : `lib/enrich.ts`, `lib/fetchPage.ts`, `components/Step6Contacts.tsx`.
 
 ## CRM (activité commerciale)
 
-Entrée **CRM** de la barre latérale : pilotage de la prospection des **sources** (sites qui publient, vendeurs) et des **cibles** (clients, acheteurs), commun à tous les projets.
+Entrée **CRM** de la barre latérale : pilotage de la prospection des **sources** (sites qui publient, vendeurs) et des **cibles** (clients, acheteurs). **Chaque projet a son propre CRM** : prospects, historique, tarifs, commandes et tableau de bord ne concernent que le projet ouvert ; seuls les réglages (expéditeur, signature, modèle d'IA) et les modèles d'emails sont communs.
 
 - **Alimentation** : à l'étape Couples, vues *Sources* et *Cibles*, cocher des lignes puis *Ajouter la sélection au CRM* (ou *Tout ajouter*). Un domaine déjà présent est mis à jour (cibles / sources liées, rank, spam, trafic, format), jamais dupliqué. Ajout manuel possible.
 - **Pipeline** : À contacter → Contacté → Relancé → En négociation → Gagné / Perdu, et *Ne plus contacter* (envoi bloqué).
@@ -61,7 +61,7 @@ Entrée **CRM** de la barre latérale : pilotage de la prospection des **sources
 - **À faire** : relances en retard et du jour, premiers contacts, commandes à suivre (publication, facturation, encaissement).
 - **Commandes** : cible ← source, format, prix d'achat (prérempli avec le tarif de la source), prix de vente, marge, ancre, URL à lier, URL publiée, statut (Devis → Commandé → En rédaction → Publié → Facturé → Payé, ou Annulé).
 - **Tableau de bord** : relances, emails envoyés, taux de réponse, prospects par étape, chiffre d'affaires et marge réalisés (statuts Publié, Facturé, Payé), par mois.
-- **Sauvegarde** : tout le CRM est un document `gs://baklink/crm/crm.json.gz` (versionné par le bucket), copié aussi dans le navigateur. Une modification faite dans un autre onglet n'est jamais écrasée sans confirmation.
+- **Sauvegarde** : `gs://baklink/crm/projects/<run_id>.json.gz` (CRM du projet) et `gs://baklink/crm/shared.json.gz` (réglages et modèles), versionnés par le bucket et copiés dans le navigateur. Une modification faite dans un autre onglet n'est jamais écrasée sans confirmation. L'ancien CRM unique (`crm/crm.json.gz`, conservé) est réparti automatiquement au premier chargement : chaque prospect va dans le projet de collecte d'où il vient, ceux ajoutés à la main dans le projet ouvert à ce moment-là.
 - Les **réponses** des prospects arrivent dans votre messagerie (adresse `MAIL_FROM` ou `MAIL_REPLY_TO`) : les noter dans la fiche avec *Noter une action*.
 
 ### Envoi des emails (SMTP)
@@ -112,6 +112,8 @@ Puis redéployer.
 Rien de ce qui a été lancé n'est perdu, même si le cache du navigateur est vidé ou si la console est ouverte ailleurs :
 
 - **Sauvegarde automatique** : chaque projet est envoyé dans `gs://baklink/projects/<run_id>.json.gz` (état complet compressé, résumé dans les métadonnées de l'objet) 5 secondes après chaque modification, et au changement de projet. Au chargement de la console, les projets du navigateur absents du bucket ou plus récents que leur copie y sont envoyés. Une copie du bucket plus récente (modifiée depuis un autre navigateur) n'est jamais écrasée.
+- **Sélecteur de projet** (barre latérale) : projets de ce navigateur, puis ceux qui ne sont que dans le cloud (*à télécharger*). Ouvrir un projet charge toutes ses données, collecte et CRM ; si le bucket en a une version plus récente (modifiée ailleurs), c'est elle qui est ouverte. Le changement de projet est bloqué pendant un traitement en cours, pour que ses résultats ne tombent pas dans un autre projet.
+- **Exporter / Importer** : le fichier JSON contient le projet et son CRM.
 - **Vue *Historique*** (barre latérale) : tous les projets connus, qu'ils soient dans ce navigateur, dans le bucket ou seulement dans BigQuery (`api_calls`, un `run_id` par projet), avec marché, dates, étapes lancées, volumes, nombre d'appels et coût. Export CSV.
   - **Ouvrir** : projet présent dans ce navigateur.
   - **Restaurer** : récupère la sauvegarde du bucket (autre navigateur, cache vidé, projet supprimé localement).

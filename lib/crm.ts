@@ -475,3 +475,77 @@ export function emailPerformance(d: CrmData, labelOf: (a: Activity) => { key: st
   }
   return [...m.values()].sort((a, b) => b.sent - a.sent);
 }
+
+// ---------------------------------------------------------------------------
+// Rangement par projet : réglages et modèles communs, données commerciales par projet.
+
+/** Réglages et modèles d'emails, communs à tous les projets. */
+export interface CrmShared {
+  version: 1;
+  templates: Template[];
+  settings: CrmSettings;
+  updatedAt: string;
+}
+
+/** Données commerciales d'un projet (run_id). */
+export interface CrmProject {
+  version: 1;
+  runId: string;
+  prospects: Prospect[];
+  activities: Activity[];
+  offers: Offer[];
+  orders: Order[];
+  aiUsage?: { calls: number; costUsd: number };
+  updatedAt: string;
+}
+
+export const emptyShared = (): CrmShared => {
+  const e = emptyCrm();
+  return { version: 1, templates: e.templates, settings: e.settings, updatedAt: "" };
+};
+
+export const emptyProjectCrm = (runId: string): CrmProject => ({
+  version: 1, runId, prospects: [], activities: [], offers: [], orders: [], updatedAt: "",
+});
+
+export function sharedOf(d: CrmData): CrmShared {
+  return { version: 1, templates: d.templates, settings: d.settings, updatedAt: d.updatedAt };
+}
+
+export function projectOf(d: CrmData, runId: string): CrmProject {
+  return { version: 1, runId, prospects: d.prospects, activities: d.activities, offers: d.offers, orders: d.orders, aiUsage: d.aiUsage, updatedAt: d.updatedAt };
+}
+
+export function mergeCrm(s: CrmShared, p: CrmProject): CrmData {
+  return {
+    version: 1, prospects: p.prospects, activities: p.activities, offers: p.offers, orders: p.orders, aiUsage: p.aiUsage,
+    templates: s.templates, settings: s.settings,
+    updatedAt: s.updatedAt > p.updatedAt ? s.updatedAt : p.updatedAt,
+  };
+}
+
+/**
+ * Ancien CRM unique -> un CRM par projet. Chaque prospect va dans le projet de collecte d'où il vient
+ * (run_id) ; ceux ajoutés à la main vont dans `fallbackRunId`. L'historique suit son prospect ; tarifs et commandes suivent le domaine.
+ */
+export function splitLegacy(d: CrmData, fallbackRunId: string): { shared: CrmShared; projects: CrmProject[] } {
+  const now = d.updatedAt || new Date().toISOString();
+  const runOf = new Map<string, string>();
+  for (const p of d.prospects) runOf.set(p.id, p.runId || fallbackRunId);
+  const byRun = new Map<string, CrmProject>();
+  const get = (runId: string) => {
+    let c = byRun.get(runId);
+    if (!c) { c = { ...emptyProjectCrm(runId), updatedAt: now }; byRun.set(runId, c); }
+    return c;
+  };
+  for (const p of d.prospects) get(runOf.get(p.id)!).prospects.push(p);
+  for (const a of d.activities) get(runOf.get(a.prospectId) ?? fallbackRunId).activities.push(a);
+  // Tarifs et commandes : rattachés au projet du prospect qui porte le même domaine (source, sinon cible).
+  const runOfDomain = (domain: string, kind: ProspectKind) =>
+    d.prospects.find((p) => p.domain === domain && p.kind === kind)?.runId ?? d.prospects.find((p) => p.domain === domain)?.runId;
+  for (const o of d.offers) get(runOfDomain(o.sourceDomain, "source") || fallbackRunId).offers.push(o);
+  for (const o of d.orders) get(runOfDomain(o.sourceDomain, "source") || runOfDomain(o.targetDomain, "cible") || fallbackRunId).orders.push(o);
+  // La dépense IA passée reste attribuée au projet ouvert.
+  if (d.aiUsage) get(fallbackRunId).aiUsage = d.aiUsage;
+  return { shared: { ...sharedOf(d), updatedAt: now }, projects: [...byRun.values()] };
+}

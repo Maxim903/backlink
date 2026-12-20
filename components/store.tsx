@@ -272,6 +272,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   /** Empreinte du dernier état enregistré, par projet : localement et dans le bucket. */
   const localFp = useRef(new Map<string, string>());
   const cloudFp = useRef(new Map<string, string>());
+  const restoreRef = useRef<((id: string, source: "cloud" | "bigquery") => Promise<void>) | null>(null);
 
   /** Mémorise un état chargé tel quel (il n'a pas changé : inutile de le réenregistrer). */
   const remember = (s: State) => {
@@ -376,6 +377,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setReady(true);
       // Sauvegarde cloud : liste du bucket, puis envoi des projets locaux manquants ou plus récents.
       await refreshRemote();
+      // Projet courant modifié depuis un autre navigateur : on reprend la version du bucket (si rien n'a changé ici).
+      const cur = stateRef.current;
+      const info = projectsRef.current.find((p) => p.id === cur.runId);
+      const remoteCopy = remoteRef.current?.saved.find((p) => p.id === cur.runId);
+      if (info && remoteCopy && remoteCopy.updatedAt > info.updatedAt && localFp.current.get(cur.runId) === fingerprint(JSON.stringify(cur))) {
+        await restoreRef.current?.(cur.runId, "cloud").catch(console.error);
+      }
       await syncUp();
     })();
   }, [persist, refreshRemote, syncUp]);
@@ -434,15 +442,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     cloudSave(stateRef.current).catch(console.error);
   }, [persist, cloudSave]);
 
-  const openProject = useCallback(async (id: string) => {
-    await leaveCurrent();
-    const s = await kv.get<State>(projectKey(id));
-    if (!s) return;
-    const loaded = { ...initialState, ...s };
-    remember(loaded);
-    setState(loaded);
-  }, [leaveCurrent]);
-
   const restoreProject = useCallback(async (id: string, source: "cloud" | "bigquery") => {
     const data = await downloadProject<State>(id, source);
     await leaveCurrent();
@@ -461,6 +460,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setState(s);
     if (source === "bigquery") cloudSave(s, info.updatedAt).then(refreshRemote).catch(console.error);
   }, [leaveCurrent, cloudSave, refreshRemote]);
+
+  /**
+   * Ouvre un projet (l'actuel est enregistré avant). Si le bucket en a une version plus récente
+   * (modifiée depuis un autre navigateur) ou si le projet n'est pas dans ce navigateur, c'est elle qui est ouverte.
+   */
+  const openProject = useCallback(async (id: string) => {
+    const local = projectsRef.current.find((p) => p.id === id);
+    const remoteCopy = remoteRef.current?.saved.find((p) => p.id === id);
+    if (remoteCopy && (!local || remoteCopy.updatedAt > local.updatedAt)) {
+      try { return await restoreProject(id, "cloud"); }
+      catch (e) { if (!local) throw e; console.error(e); } // cloud injoignable : copie du navigateur
+    }
+    await leaveCurrent();
+    const s = await kv.get<State>(projectKey(id));
+    if (!s) return;
+    const loaded = { ...initialState, ...s };
+    remember(loaded);
+    setState(loaded);
+    await kv.set(CURRENT_KEY, id);
+  }, [leaveCurrent, restoreProject]);
+
+  restoreRef.current = restoreProject;
 
   const backupAll = useCallback(async () => {
     await persist(stateRef.current);
