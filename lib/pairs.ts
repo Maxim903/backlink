@@ -140,3 +140,87 @@ export function pairsFromLocal(
   }
   return { pairs: sortPairs([...acc.values()]), peersWithData, unverified: !existing };
 }
+
+// ---------------------------------------------------------------------------
+// Vues agrégées (sans appel) : par source (vendeurs à recruter) et par cible (acheteurs à démarcher)
+
+export interface SourceRow {
+  source: string;
+  /** Nombre de cibles pour lesquelles la source est une opportunité. */
+  targetsCount: number;
+  targets: string[];
+  /** Pairs distincts vers lesquels la source fait des liens (toutes cibles confondues). */
+  peersCount: number;
+  backlinks: number;
+  rank: number | null;
+  spamScore: number | null;
+  totalEtv?: number | null;
+}
+
+export function bySource(pairs: Pair[]): SourceRow[] {
+  const m = new Map<string, SourceRow & { peerSet: Set<string>; linksByPeer: Map<string, number> }>();
+  for (const p of pairs) {
+    const r = m.get(p.source) ?? {
+      source: p.source, targetsCount: 0, targets: [], peersCount: 0, backlinks: 0, rank: null, spamScore: null,
+      peerSet: new Set<string>(), linksByPeer: new Map<string, number>(),
+    };
+    if (!r.targets.includes(p.target)) r.targets.push(p.target);
+    r.targetsCount = r.targets.length;
+    for (const peer of p.peers) r.peerSet.add(peer);
+    r.peersCount = r.peerSet.size;
+    // Les mêmes liens réapparaissent pour chaque cible : on garde le maximum par pair, pas la somme.
+    const perPeer = p.peers.length ? p.backlinks / p.peers.length : 0;
+    for (const peer of p.peers) r.linksByPeer.set(peer, Math.max(r.linksByPeer.get(peer) ?? 0, perPeer));
+    r.backlinks = Math.round([...r.linksByPeer.values()].reduce((s, v) => s + v, 0));
+    if (p.rank != null) r.rank = Math.max(r.rank ?? 0, p.rank);
+    if (p.spamScore != null) r.spamScore = Math.max(r.spamScore ?? 0, p.spamScore);
+    if (p.totalEtv != null) r.totalEtv = p.totalEtv;
+    m.set(p.source, r);
+  }
+  return [...m.values()]
+    .map(({ peerSet, linksByPeer, ...r }) => r)
+    .sort((a, b) => b.targetsCount - a.targetsCount || b.peersCount - a.peersCount || (b.rank ?? -1) - (a.rank ?? -1));
+}
+
+export interface TargetRow {
+  target: string;
+  /** Couples affichés (après filtres). */
+  pairs: number;
+  /** Couples avant filtres. */
+  pairsTotal: number;
+  /** Couples dont la source est liée à au moins 3 pairs. */
+  strong: number;
+  bestSources: string[];
+  /** Domaines référents de la cible (étape 4), et moyenne de ses pairs. */
+  referring: number | null;
+  peersReferring: number | null;
+  method?: PairMethod;
+  at?: string;
+}
+
+export function byTarget(
+  shown: Pair[],
+  all: Pair[],
+  runs: Record<string, PairRun>,
+  referringOf: (domain: string) => number | null,
+): TargetRow[] {
+  const targets = [...new Set([...Object.keys(runs), ...all.map((p) => p.target)])];
+  return targets
+    .map((target) => {
+      const mine = sortPairs(shown.filter((p) => p.target === target));
+      const peers = runs[target]?.peers ?? [];
+      const peerVals = peers.map(referringOf).filter((v): v is number => v != null);
+      return {
+        target,
+        pairs: mine.length,
+        pairsTotal: all.filter((p) => p.target === target).length,
+        strong: mine.filter((p) => p.peersCount >= 3).length,
+        bestSources: mine.slice(0, 3).map((p) => p.source),
+        referring: referringOf(target),
+        peersReferring: peerVals.length ? Math.round(peerVals.reduce((s, v) => s + v, 0) / peerVals.length) : null,
+        method: runs[target]?.method,
+        at: runs[target]?.at,
+      };
+    })
+    .sort((a, b) => b.pairs - a.pairs || b.strong - a.strong);
+}

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useStore } from "./store";
 import { DataTable, ErrorBox, Field, Progress, StepHeader } from "./ui";
 import { fmt, normalizeDomain, parseList } from "@/lib/client";
-import { linkingDomains, pairKey, pairsFromIntersection, pairsFromLocal, peersOf, sortPairs, type Pair, type PairMethod } from "@/lib/pairs";
+import { byTarget, bySource, linkingDomains, pairKey, pairsFromIntersection, pairsFromLocal, peersOf, sortPairs, type Pair, type PairMethod } from "@/lib/pairs";
 import { useTrafficEstimator } from "./useTraffic";
 
 /** Limite de l'API domain_intersection : 20 domaines par appel. */
@@ -24,6 +24,7 @@ export default function Step5Opportunities() {
   const [minPeers, setMinPeers] = useState(2);
   const [maxSpam, setMaxSpam] = useState(100);
   const [inBandOnly, setInBandOnly] = useState(false);
+  const [view, setView] = useState<"pairs" | "sources" | "targets">("pairs");
   const estimate = useTrafficEstimator();
 
   const pool = state.selectedDomains;
@@ -137,6 +138,18 @@ export default function Step5Opportunities() {
     [state.pairs, targetFilter, minPeers, maxSpam, inBandOnly, state.trafficMin, state.trafficMax],
   );
 
+  const sourceRows = useMemo(() => bySource(shown), [shown]);
+  const targetRows = useMemo(
+    () =>
+      byTarget(shown, state.pairs, state.pairRuns, (d) => {
+        const v = state.backlinks[d]?.summary?.referring_domains;
+        return typeof v === "number" ? v : null;
+      }),
+    [shown, state.pairs, state.pairRuns, state.backlinks],
+  );
+  const bandOf = (etv: number | null | undefined) =>
+    etv == null ? "inconnu" : etv > state.trafficMax ? "geant" : etv < state.trafficMin ? "petit" : "ok";
+
   const runTargets = Object.keys(state.pairRuns).sort();
   const shownPerTarget = useMemo(() => {
     const m = new Map<string, number>();
@@ -227,7 +240,13 @@ export default function Step5Opportunities() {
 
       <div className="card">
         <div className="actions">
-          <h2 className="grow">Couples ({fmt.int(shown.length)} affichés / {fmt.int(state.pairs.length)})</h2>
+          <h2>Résultats</h2>
+          <div className="tabs">
+            <button className={view === "pairs" ? "on" : ""} onClick={() => setView("pairs")}>Couples ({fmt.int(shown.length)})</button>
+            <button className={view === "sources" ? "on" : ""} onClick={() => setView("sources")}>Sources ({fmt.int(sourceRows.length)})</button>
+            <button className={view === "targets" ? "on" : ""} onClick={() => setView("targets")}>Cibles ({fmt.int(targetRows.length)})</button>
+          </div>
+          <span className="grow muted small">{fmt.int(state.pairs.length)} couples au total</span>
           <button className="btn" disabled={!!busy || !missingTraffic.length} onClick={fetchTraffic}>
             Estimer le trafic des sources
           </button>
@@ -259,7 +278,70 @@ export default function Step5Opportunities() {
           Seulement les sources entre {fmt.int(state.trafficMin)} et {fmt.int(state.trafficMax)} visites/mois (réglage de l&apos;étape 3)
         </label>
 
-        <DataTable
+        {view === "sources" && (
+          <>
+            <p className="muted small">
+              Une ligne par site source : <b>vendeurs à recruter</b>. Une source qui est une opportunité pour beaucoup de cibles
+              fait des liens vers de nombreux sites de la niche : elle accepte probablement les articles sponsorisés ou partenariats.
+              Calculé sur les couples affichés (filtres ci-dessus appliqués).
+            </p>
+            <DataTable
+              rows={sourceRows}
+              rowKey={(r) => r.source}
+              rowClass={(r) => (bandOf(r.totalEtv) === "geant" || bandOf(r.totalEtv) === "petit" ? "dim" : undefined)}
+              exportName={`sources-${state.niche || "niche"}`}
+              columns={[
+                { key: "source", label: "Source", render: (r) => <a href={`https://${r.source}`} target="_blank" rel="noreferrer noopener">{r.source}</a> },
+                { key: "targetsCount", label: "Cibles possibles", numeric: true },
+                { key: "targets", label: "Lesquelles", value: (r) => r.targets.join(", ") },
+                { key: "peersCount", label: "Sites de la niche liés", numeric: true },
+                { key: "backlinks", label: "Liens vers la niche", numeric: true, render: (r) => fmt.int(r.backlinks) },
+                { key: "rank", label: "Rank", numeric: true },
+                { key: "spamScore", label: "Spam", numeric: true },
+                { key: "totalEtv", label: "Trafic", numeric: true, render: (r) => fmt.int(r.totalEtv) },
+                { key: "band", label: "Taille", value: (r) => BAND_LABEL[bandOf(r.totalEtv)], render: (r) => <span className={`badge p-${bandOf(r.totalEtv) === "ok" ? "cible" : bandOf(r.totalEtv)}`}>{BAND_LABEL[bandOf(r.totalEtv)]}</span> },
+              ]}
+              empty="Aucune source avec ces filtres."
+            />
+          </>
+        )}
+
+        {view === "targets" && (
+          <>
+            <p className="muted small">
+              Une ligne par cible : <b>acheteurs à démarcher</b>. Beaucoup de couples = beaucoup de sites qui font des liens vers
+              ses concurrents mais pas vers elle. « Couples forts » : source liée à 3 pairs ou plus. Les domaines référents
+              viennent du résumé de l&apos;étape 4 (cible et moyenne de ses pairs) : une cible en dessous de ses pairs a un retard à combler.
+            </p>
+            <DataTable
+              rows={targetRows}
+              rowKey={(r) => r.target}
+              exportName={`cibles-${state.niche || "niche"}`}
+              columns={[
+                { key: "target", label: "Cible", render: (r) => <a href={`https://${r.target}`} target="_blank" rel="noreferrer noopener">{r.target}</a> },
+                { key: "pairs", label: "Couples (filtrés)", numeric: true },
+                { key: "strong", label: "Couples forts", numeric: true },
+                { key: "pairsTotal", label: "Couples (total)", numeric: true },
+                { key: "bestSources", label: "Meilleures sources", value: (r) => r.bestSources.join(", ") },
+                { key: "referring", label: "Domaines référents", numeric: true, render: (r) => fmt.int(r.referring ?? undefined) },
+                { key: "peersReferring", label: "Moyenne des pairs", numeric: true, render: (r) => fmt.int(r.peersReferring ?? undefined) },
+                {
+                  key: "gap", label: "Écart", numeric: true,
+                  value: (r) => (r.referring != null && r.peersReferring != null ? r.referring - r.peersReferring : null),
+                  render: (r) => {
+                    if (r.referring == null || r.peersReferring == null) return "–";
+                    const d = r.referring - r.peersReferring;
+                    return <span className={d < 0 ? "error-text" : "ok-text"}>{d > 0 ? "+" : ""}{fmt.int(d)}</span>;
+                  },
+                },
+                { key: "method", label: "Calcul", value: (r) => (r.method ? `${r.method} · ${fmt.date(r.at)}` : "–") },
+              ]}
+              empty="Calculez des couples pour voir les cibles."
+            />
+          </>
+        )}
+
+        {view === "pairs" && <DataTable
           rows={shown}
           rowKey={pairKey}
           rowClass={(p) => (band(p) === "geant" || band(p) === "petit" ? "dim" : undefined)}
@@ -280,7 +362,7 @@ export default function Step5Opportunities() {
             },
           ]}
           empty="Calculez les couples pour les voir ici."
-        />
+        />}
       </div>
 
       {state.opportunities.length > 0 && (
