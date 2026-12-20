@@ -3,7 +3,7 @@ import Section from "./Section";
 
 export default function CatalogSection() {
   return (
-    <Section id="catalogue" tone="deep" title="Le catalogue des sites" intro="Chaque fiche indique la thématique, l'audience, le trafic, les formats acceptés et leur prix. Les sites ci-dessous sont des exemples : le catalogue complet est ouvert aux annonceurs inscrits.">
+    <Section id="catalog" tone="mist" title="The website catalog" intro="Each listing shows the niche, audience, traffic, accepted formats and their price. The websites below are examples: the full catalog is open to registered advertisers.">
       <SiteCatalog />
     </Section>
   );

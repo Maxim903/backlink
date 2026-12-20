@@ -12,8 +12,8 @@ import { Bloom, EffectComposer } from "@react-three/postprocessing";
 import { graph } from "@/data/graph";
 import NetworkGraph, { type HoverInfo } from "./NetworkGraph";
 
-const NIGHT = "#0B1020";
-const fmtInt = new Intl.NumberFormat("fr-FR");
+const PAPER = "#F6F8FB";
+const fmtInt = new Intl.NumberFormat("en-US");
 
 export default function HeroScene({ onReady }: { onReady?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
@@ -70,31 +70,31 @@ export default function HeroScene({ onReady }: { onReady?: () => void }) {
         onCreated={() => requestAnimationFrame(() => onReady?.())}
         onPointerMissed={() => setHover(null)}
       >
-        <color attach="background" args={[NIGHT]} />
-        {/* Brouillard de profondeur discret : les sites du fond se fondent dans la nuit. */}
-        <fog attach="fog" args={[NIGHT, 12, 26]} />
+        <color attach="background" args={[PAPER]} />
+        {/* Subtle depth fog: distant websites fade into the light background. */}
+        <fog attach="fog" args={[PAPER, 13, 27]} />
         {/* Densité de pixels abaissée à 1 si l'appareil n'arrive pas à suivre. */}
         <PerformanceMonitor onDecline={() => setDpr(1)} />
         <NetworkGraph nodes={graph.nodes} edges={graph.edges} hovered={hover?.node.id ?? null} onHover={setHover} progress={progress} />
-        {/* Bloom léger : seuls les éléments plus lumineux que le seuil rayonnent (gros sites, survol, particules). */}
+        {/* Bloom léger : seul le site survolé dépasse le seuil et rayonne (fond clair : le reste reste net). */}
         <EffectComposer multisampling={0}>
-          <Bloom intensity={0.85} luminanceThreshold={0.95} luminanceSmoothing={0.2} mipmapBlur radius={0.6} />
+          <Bloom intensity={0.6} luminanceThreshold={1} luminanceSmoothing={0.1} mipmapBlur radius={0.55} />
         </EffectComposer>
       </Canvas>
 
       {hover && (
         <div
-          className="pointer-events-none absolute z-10 w-60 rounded-md border border-cyan/40 bg-night-deep/95 p-3 text-sm text-ink shadow-[0_0_0_1px_rgba(61,224,255,.08)]"
+          className="pointer-events-none absolute z-10 w-60 rounded-md border border-line bg-surface/95 p-3 text-sm text-ink shadow-[0_8px_24px_rgba(11,16,32,.12)]"
           style={{ left: Math.min(hover.x + 16, (box.current?.clientWidth ?? 0) - 256), top: Math.max(8, hover.y - 20) }}
         >
           <p className="font-display text-base">{hover.node.theme}</p>
           <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-muted">
             <dt>Audience</dt><dd className="text-ink">{hover.node.audience}</dd>
-            <dt>Trafic</dt><dd className="text-ink">{fmtInt.format(hover.node.traffic)} visites / mois</dd>
+            <dt>Traffic</dt><dd className="text-ink">{fmtInt.format(hover.node.traffic)} visits / month</dd>
             <dt>Formats</dt><dd className="text-ink">{hover.node.formats.join(", ")}</dd>
-            <dt>À partir de</dt><dd className="text-cyan">{hover.node.priceFrom} € HT</dd>
+            <dt>From</dt><dd className="font-medium text-accent">${hover.node.priceFrom}</dd>
           </dl>
-          <p className="mt-2 text-xs text-muted">Site de démonstration</p>
+          <p className="mt-2 text-xs text-muted">Demo website</p>
         </div>
       )}
     </div>

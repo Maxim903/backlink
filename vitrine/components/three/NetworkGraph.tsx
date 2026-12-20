@@ -12,14 +12,18 @@ import type { GraphEdge, GraphNode } from "@/data/graph";
 import Particles from "./Particles";
 
 const CYAN = new THREE.Color("#3DE0FF");
+const TEAL = new THREE.Color("#0A8FB3");
 const VIOLET = new THREE.Color("#8B5CF6");
-const WHITE = new THREE.Color("#FFFFFF");
+const PAPER = new THREE.Color("#F6F8FB");
 
-/** Couleur d'un nœud : violet pour les petits sites, cyan pour les plus influents, plus lumineux quand l'influence monte. */
-function nodeColor(influence: number, boost = 1) {
+/**
+ * Node colour on a light background: violet for small websites, teal for the most influential ones.
+ * Small websites are washed toward the background, large ones stay saturated. `fade` dims them while another website is hovered.
+ */
+function nodeColor(influence: number, fade = 0) {
   const t = influence / 100;
-  // Valeurs supérieures à 1 : seules elles dépassent le seuil du bloom, donc seuls les gros sites rayonnent.
-  return VIOLET.clone().lerp(CYAN, Math.min(1, t * 1.4)).multiplyScalar((0.55 + t * 1.5) * boost);
+  const c = VIOLET.clone().lerp(TEAL, Math.min(1, t * 1.6));
+  return c.lerp(PAPER, Math.min(0.85, Math.max(0, 0.4 - t * 0.8) + fade * 0.4));
 }
 
 const nodeScale = (influence: number) => 0.06 + (influence / 100) * 0.24;
@@ -71,9 +75,9 @@ export default function NetworkGraph({ nodes, edges, hovered, onHover, progress 
     if (hovered !== null) for (const i of neighbours.get(hovered) ?? []) { linked.add(edges[i][0]); linked.add(edges[i][1]); }
     nodes.forEach((n, i) => {
       const c = hovered === null ? nodeColor(n.influence)
-        : i === hovered ? WHITE.clone().multiplyScalar(2.4)
-        : linked.has(i) ? nodeColor(n.influence, 1.6)
-        : nodeColor(n.influence, 0.35);
+        : i === hovered ? CYAN.clone().multiplyScalar(1.8) // au-dessus du seuil : seul ce nœud rayonne
+        : linked.has(i) ? TEAL.clone()
+        : nodeColor(n.influence, 1);
       m.setColorAt(i, c);
     });
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
@@ -114,7 +118,7 @@ export default function NetworkGraph({ nodes, edges, hovered, onHover, progress 
     // Défilement : la caméra recule et les liens s'estompent.
     const p = progress.current ?? 0;
     state.camera.position.z = 14 + p * 12;
-    if (edgeMaterial.current) edgeMaterial.current.opacity = 0.22 * (1 - p);
+    if (edgeMaterial.current) edgeMaterial.current.opacity = 0.35 * (1 - p);
   });
 
   const onMove = (e: ThreeEvent<PointerEvent>) => {
@@ -132,12 +136,12 @@ export default function NetworkGraph({ nodes, edges, hovered, onHover, progress 
           <meshBasicMaterial toneMapped={false} />
         </instancedMesh>
         <lineSegments geometry={edgeGeometry}>
-          <lineBasicMaterial ref={edgeMaterial} color="#7C8CFF" transparent opacity={0.22} depthWrite={false} />
+          <lineBasicMaterial ref={edgeMaterial} color="#64748B" transparent opacity={0.35} depthWrite={false} />
         </lineSegments>
         <lineSegments geometry={highlightGeometry}>
-          <lineBasicMaterial color={CYAN.clone().multiplyScalar(2)} toneMapped={false} transparent opacity={0.95} depthWrite={false} />
+          <lineBasicMaterial color="#0A6F8C" toneMapped={false} transparent opacity={0.95} depthWrite={false} />
         </lineSegments>
-        <Particles nodes={nodes} edges={edges} />
+        <Particles nodes={nodes} edges={edges} color="#0A8FB3" />
       </group>
     </group>
   );

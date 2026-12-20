@@ -1,6 +1,8 @@
 # Sillage : site vitrine
 
-Page d'accueil de Sillage, plateforme de partenariats éditoriaux (mises à jour éditoriales, articles invités, articles sponsorisés).
+Page d'accueil de Sillage, plateforme de partenariats éditoriaux (editorial updates, guest posts, sponsored articles).
+
+**Le site est entièrement en anglais** (audience mondiale, sans localisation : `lang="en"`, prix en USD). Ce README reste en français pour vous.
 Next.js (App Router) + TypeScript + Tailwind CSS ; scène 3D en React Three Fiber ; animations GSAP + ScrollTrigger ; défilement Lenis.
 
 Ce dossier est indépendant de la console (dossier parent) : il a ses propres dépendances et se déploie comme un projet Vercel séparé.
@@ -18,7 +20,7 @@ npm run build && npm start   # version de production
 
 1. Vercel → *Add New… → Project* → importer le dépôt `backlink`.
 2. **Root Directory : `vitrine`** (framework Next.js détecté automatiquement).
-3. Variable d'environnement facultative : `NEXT_PUBLIC_SITE_URL` = `https://www.votre-domaine.fr` (URL canonique, Open Graph, sitemap).
+3. Variable d'environnement facultative : `NEXT_PUBLIC_SITE_URL` = `https://www.votre-domaine.com` (URL canonique, Open Graph, sitemap).
 4. Ajouter votre domaine dans *Settings → Domains*.
 
 ## Où modifier quoi
@@ -28,8 +30,8 @@ npm run build && npm start   # version de production
 | Nom, email, textes de toutes les sections, FAQ, chiffres clés, témoignages | `data/site.ts` |
 | Sites du catalogue (fictifs) | `data/catalog.ts` |
 | Graphe de la scène 3D (fictif, généré) | `data/graph.ts` (`buildGraph`) |
-| Couleurs et polices | `app/globals.css` (bloc `@theme`) et `app/layout.tsx` (polices) |
-| Mentions légales, confidentialité | `app/mentions-legales/page.tsx`, `app/confidentialite/page.tsx` (champs entre crochets à compléter) |
+| Couleurs et polices | `app/globals.css` (bloc `@theme`) et `app/layout.tsx` (polices). Thème clair : fond `#F6F8FB`, texte `#0B1020`, accent bleu canard `#0A6F8C`, violet `#5B3FD6` ; bandeau marine réservé à l'appel final et au pied de page |
+| Legal notice, privacy policy | `app/legal/page.tsx`, `app/privacy/page.tsx` (champs entre crochets à compléter). Les anciennes adresses `/mentions-legales` et `/confidentialite` redirigent (308) |
 | Scène 3D | `components/three/` : `HeroScene` (canvas, bloom, brouillard, pause, défilement), `NetworkGraph` (nœuds instanciés, liens, survol, parallaxe), `Particles` (shader) |
 | Sections de la page | `components/sections/` |
 
@@ -38,12 +40,13 @@ npm run build && npm start   # version de production
 - **Chiffres clés** : valeurs d'exemple. Remplacez-les par vos vrais chiffres dans `data/site.ts`, puis passez `stats.demo` à `false`.
 - **Témoignages** : seuls des témoignages réels sont publiés. Tant que `quote` et `author` sont vides, la section n'apparaît pas en production (des emplacements vides la remplacent en développement).
 - **Catalogue et graphe** : exemples fictifs, sans nom de domaine. Remplacez-les par vos sites partenaires.
-- **Mentions légales** : identité, statut, SIREN et directeur de la publication sont obligatoires.
+- **Legal notice** : identité, statut, SIREN et directeur de la publication restent obligatoires pour une activité française, même sur un site en anglais.
+- **Domaine et email** : `site.url` et `site.email` dans `data/site.ts` (valeurs provisoires `sillage-editorial.com`).
 
 ## Performance et accessibilité
 
 - Tout le texte est rendu côté serveur (page statique) ; le H1 est l'élément LCP.
 - La scène 3D est un module séparé (≈ 290 Ko compressés), chargé seulement sur ordinateur, sans « mouvement réduit », avec une carte graphique, à la première interaction (souris, défilement, clavier). Avant cela, et sur mobile, une image SVG du même réseau est affichée. Ajoutez `?3d=1` à l'URL pour forcer la 3D (test sans carte graphique).
 - Densité de pixels 1 à 1,5 (abaissée si l'appareil peine) ; rendu suspendu quand l'en-tête sort de l'écran ou que l'onglet est inactif.
-- Lighthouse (local) : performance 95 mobile / 100 ordinateur ; accessibilité, bonnes pratiques et SEO 100.
+- Lighthouse (local) : performance 96 mobile / 100 ordinateur (thème clair) ; accessibilité, bonnes pratiques et SEO 100.
 - Scène décorative (`aria-hidden`), contrastes AA, focus visible, navigation au clavier, FAQ en `<details>` avec balisage FAQPage.

@@ -1,12 +1,12 @@
-// Graphe fictif du réseau éditorial affiché dans la scène 3D (et dans son image de remplacement).
-// Généré de façon déterministe (même graphe à chaque chargement) : remplacez `buildGraph` par vos vraies
-// données (sites, thématiques, partenariats) en gardant la forme `GraphNode` / `GraphEdge`.
+// Fictional editorial network shown in the 3D scene (and in its static fallback image).
+// Generated deterministically (same graph on every load): replace `buildGraph` with your real data
+// (websites, niches, partnerships) while keeping the `GraphNode` / `GraphEdge` shape.
 import { THEMES, type Theme } from "./catalog";
 
 export interface GraphNode {
   id: number;
   position: [number, number, number];
-  /** Influence fictive de 1 à 100 : règle la taille et la luminosité du nœud. */
+  /** Fictional influence from 1 to 100: sets the node's size and brightness. */
   influence: number;
   theme: Theme;
   audience: string;
@@ -29,8 +29,8 @@ function rng(seed: number) {
   };
 }
 
-const FORMAT_NAMES = ["Mise à jour éditoriale", "Article invité", "Article sponsorisé"];
-const AUDIENCES = ["Locale", "Nationale", "Spécialisée"];
+const FORMAT_NAMES = ["Editorial update", "Guest post", "Sponsored article"];
+const AUDIENCES = ["Local", "National", "Niche"];
 
 export function buildGraph(count = 120, seed = 7): { nodes: GraphNode[]; edges: GraphEdge[] } {
   const r = rng(seed);
@@ -60,7 +60,7 @@ export function buildGraph(count = 120, seed = 7): { nodes: GraphNode[]; edges: 
       audience: AUDIENCES[Math.floor(r() * AUDIENCES.length)],
       traffic: Math.round((2_000 + influence * 1_100 + r() * 6_000) / 100) * 100,
       formats,
-      priceFrom: Math.round((60 + influence * 2.4 + r() * 40) / 5) * 5,
+      priceFrom: Math.round((65 + influence * 2.6 + r() * 45) / 5) * 5,
     });
   }
 

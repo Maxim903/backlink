@@ -1,10 +1,10 @@
 "use client";
 
-// Chiffre animé : la valeur finale est rendue côté serveur (lisible par les moteurs et sans JavaScript),
-// puis rejouée de 0 à la valeur quand le chiffre arrive à l'écran.
+// Animated figure: the final value is server-rendered (readable by search engines and without JavaScript),
+// then replayed from 0 when the figure scrolls into view.
 import { useEffect, useRef } from "react";
 
-const fmt = new Intl.NumberFormat("fr-FR");
+const fmt = new Intl.NumberFormat("en-US");
 
 export default function CountUp({ value, suffix = "" }: { value: number; suffix?: string }) {
   const el = useRef<HTMLSpanElement>(null);

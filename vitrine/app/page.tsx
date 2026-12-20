@@ -11,13 +11,13 @@ import Faq from "@/components/sections/Faq";
 import FinalCta from "@/components/sections/FinalCta";
 import Footer from "@/components/sections/Footer";
 
-// Page d'accueil entièrement rendue côté serveur (page statique) ; seuls la scène 3D, les filtres
-// du catalogue et les animations s'exécutent dans le navigateur.
+// Homepage fully server-rendered (static page); only the 3D scene, the catalog filters
+// and the animations run in the browser.
 export default function Home() {
   return (
     <>
       <Header />
-      <main id="contenu">
+      <main id="content">
         <Hero />
         <StatsSection />
         <HowItWorks />

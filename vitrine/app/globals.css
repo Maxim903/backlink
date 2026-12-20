@@ -1,41 +1,47 @@
 @import "tailwindcss";
 
-/* Couleurs et polices du site : modifiez-les ici (et dans data/site.ts pour les textes). */
+/* Site colors and fonts: change them here (and the copy in data/site.ts).
+   Light theme for readability; brand colors (navy, cyan, violet) kept as text and accents,
+   darkened where they carry text so every pairing passes WCAG AA. */
 @theme {
-  --color-night: #0B1020;       /* fond principal, bleu nuit */
-  --color-night-deep: #070A16;  /* fond des sections alternées */
-  --color-ink: #E8ECF8;         /* texte principal */
-  --color-muted: #A3ACC7;       /* texte secondaire (contraste AA sur les deux fonds) */
-  --color-line: #232B45;        /* filets et bordures */
-  --color-cyan: #3DE0FF;        /* accent */
-  --color-violet: #8B5CF6;      /* secondaire (décor, bordures) */
-  --color-violet-soft: #B4A0FF; /* secondaire lisible en texte sur fond sombre */
+  --color-paper: #F6F8FB;        /* main background */
+  --color-surface: #FFFFFF;      /* cards, highlighted bands */
+  --color-mist: #EDF1F7;         /* alternate sections */
+  --color-ink: #0B1020;          /* main text (brand navy) */
+  --color-muted: #4B5571;        /* secondary text */
+  --color-line: #D8DEE9;         /* rules and borders */
+  --color-accent: #0A6F8C;       /* buttons and links (deep cyan, white text AA) */
+  --color-accent-bright: #3DE0FF;/* brand cyan, decoration and dark band */
+  --color-violet: #5B3FD6;       /* secondary, readable on light backgrounds */
+  --color-violet-bright: #8B5CF6;/* brand violet, decoration */
+  --color-navy: #0B1020;         /* dark band (final call to action, footer) */
+  --color-navy-muted: #B7C0D8;   /* secondary text on the dark band */
 
   --font-display: var(--font-newsreader), Georgia, serif;
   --font-sans: var(--font-schibsted), system-ui, sans-serif;
 }
 
 html {
-  background: var(--color-night);
+  background: var(--color-paper);
   color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 body { font-family: var(--font-sans); }
 
-/* Titres en serif de presse, chiffres alignés pour les prix et le trafic. */
-.font-display { font-optical-sizing: auto; font-weight: 400; }
+.font-display { font-weight: 400; }
 
-/* Focus clavier visible partout. */
+/* Visible keyboard focus everywhere. */
 :focus-visible {
-  outline: 2px solid var(--color-cyan);
+  outline: 2px solid var(--color-accent);
   outline-offset: 3px;
   border-radius: 4px;
 }
+.on-dark :focus-visible { outline-color: var(--color-accent-bright); }
 
 summary::-webkit-details-marker { display: none; }
 
-/* Lenis : défilement fluide. */
+/* Lenis smooth scrolling. */
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
 .lenis.lenis-stopped { overflow: hidden; }
