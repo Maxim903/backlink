@@ -28,6 +28,10 @@ Pour chaque **domaine cible**, on cherche les **domaines sources** qui font des 
 - **Méthode A (DataForSEO)** : 1 appel `domain_intersection` par cible (`targets` = pairs, `exclude_targets` = cible, mode `partial`, 1 000 sources au plus). Les sources qui font déjà un lien vers la cible sont exclues par l'API.
 - **Méthode B (locale, gratuite)** : à partir des domaines référents et backlinks récupérés à l'étape 4. Couverture limitée à ce qui a été récupéré ; si la cible n'a pas de données à l'étape 4, les liens existants ne peuvent pas être exclus (couples marqués ⚠).
 - Tableau : cible, source, nombre de pairs liés et lesquels, rank, liens vers les pairs, spam score, trafic de la source (bouton *Estimer le trafic des sources*) et taille par rapport à la fourchette de l'étape 3. Filtres par cible, pairs liés minimum, spam maximum, fourchette de trafic ; export CSV.
+- **Trois vues** (sans appel supplémentaire, filtres appliqués) :
+  - *Couples* : une ligne par couple cible ← source ;
+  - *Sources* (vendeurs à recruter) : une ligne par source, avec le nombre de cibles pour lesquelles elle est une opportunité, les sites de la niche qu'elle lie, rank, spam, trafic ;
+  - *Cibles* (acheteurs à démarcher) : une ligne par cible, avec le nombre de couples, les couples forts (source liée à 3 pairs ou plus), les meilleures sources, et ses domaines référents comparés à la moyenne de ses pairs (résumé de l'étape 4).
 - Recalculer une cible remplace ses couples. Les couples font partie du projet (sauvegarde cloud) et sont retrouvés par *Reconstituer* depuis BigQuery (méthode A).
 
 ## Sauvegarde et historique
