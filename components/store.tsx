@@ -6,6 +6,7 @@ import { DEFAULT_GENERALISTS } from "@/lib/generalists";
 import { kv } from "@/lib/idb";
 import { downloadProject, fingerprint, listRemote, uploadProject, type RemoteList } from "@/lib/cloud";
 import { marketLabel } from "@/lib/markets";
+import type { Pair, PairMethod, PairRun } from "@/lib/pairs";
 
 export interface Category { code: number; name?: string }
 export interface Keyword {
@@ -80,6 +81,16 @@ export interface State {
   myDomain: string;
   opportunities: Opportunity[];
   opportunityTargets: string[];
+  // Étape 5 – intermédiation : couples domaine cible <- domaine source
+  /** Cibles choisies parmi les domaines sélectionnés (vide = toutes). */
+  pairTargets: string[];
+  /** Cibles hors sélection (clients), une par ligne. */
+  pairExtra: string;
+  pairMethod: PairMethod;
+  pairMaxPeers: number;
+  pairs: Pair[];
+  /** Dernier calcul par cible. */
+  pairRuns: Record<string, PairRun>;
   // Pilotage
   spent: number;
   log: LogEntry[];
@@ -112,6 +123,12 @@ export const initialState: State = {
   myDomain: "",
   opportunities: [],
   opportunityTargets: [],
+  pairTargets: [],
+  pairExtra: "",
+  pairMethod: "A",
+  pairMaxPeers: 20,
+  pairs: [],
+  pairRuns: {},
   spent: 0,
   log: [],
 };
@@ -162,12 +179,15 @@ export function cloneSettings(s: State, patch: Partial<State> = {}): State {
     trafficMax: s.trafficMax,
     minShare: s.minShare,
     myDomain: s.myDomain,
+    pairExtra: s.pairExtra,
+    pairMethod: s.pairMethod,
+    pairMaxPeers: s.pairMaxPeers,
     ...patch,
   });
 }
 
 export function hasResults(s: State) {
-  return s.keywords.length > 0 || s.competitors.length > 0 || Object.keys(s.backlinks).length > 0;
+  return s.keywords.length > 0 || s.competitors.length > 0 || Object.keys(s.backlinks).length > 0 || s.pairs.length > 0;
 }
 
 export interface CloudStatus {
@@ -190,7 +210,7 @@ function cloudMeta(s: State, updatedAt: string) {
     keywords: s.keywords.length,
     domains: s.competitors.length,
     backlinks: Object.keys(s.backlinks).length,
-    opportunities: s.opportunities.length,
+    opportunities: s.pairs.length || s.opportunities.length,
     spent: Math.round(s.spent * 10000) / 10000,
     created_at: s.createdAt,
     updated_at: updatedAt,

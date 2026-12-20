@@ -167,11 +167,19 @@ export async function rebuildFromBigQuery(runId: string): Promise<Record<string,
   const ok = calls.filter((c) => c.status_code == null || c.status_code === 20000);
   const kwCalls = lastSeries(ok, EP.keywords);
   const compCalls = lastSeries(ok, EP.competitors);
-  const interCall = ok.filter((c) => c.endpoint === EP.intersection).pop();
+  const interCalls = ok.filter((c) => c.endpoint === EP.intersection);
+  const interCall = interCalls[interCalls.length - 1];
+  // Couples cible <- source : dernier appel par domaine exclu (la cible).
+  const pairCalls = new Map<string, Call>();
+  for (const c of interCalls) {
+    const ex = c.task?.exclude_targets;
+    if (Array.isArray(ex) && ex.length === 1 && ex[0]) pairCalls.set(domainOf(ex[0]), c);
+  }
   const ids = (cs: (Call | undefined)[]) => new Set(cs.filter(Boolean).map((c) => c!.request_id));
   const kwIds = ids(kwCalls);
   const compIds = ids(compCalls);
   const interIds = ids([interCall]);
+  const pairIds = new Map([...pairCalls].map(([t, c]) => [c.request_id, t]));
 
   const [kwRows, compRows, rankRows, trafficRows, sumRows, blRows, refRows, interRows] = await Promise.all([
     kwCalls.length
@@ -186,7 +194,7 @@ export async function rebuildFromBigQuery(runId: string): Promise<Record<string,
     bqQuery(`SELECT request_id, target, item, fetched_at FROM ${T("backlink_summaries")} WHERE run_id = @run ORDER BY fetched_at`, p),
     bqQuery(`SELECT request_id, target, ${BACKLINK_FIELDS.join(", ")}, fetched_at FROM ${T("backlinks")} WHERE run_id = @run ORDER BY fetched_at`, p),
     bqQuery(`SELECT request_id, target, ${REFERRING_FIELDS.join(", ")}, fetched_at FROM ${T("referring_domains")} WHERE run_id = @run ORDER BY fetched_at`, p),
-    interCall
+    interCalls.length
       ? bqQuery(`SELECT request_id, referring_domain, target, rank, backlinks, backlinks_spam_score FROM ${T("domain_intersections")} WHERE run_id = @run`, p)
       : [],
   ]);
@@ -302,6 +310,30 @@ export async function rebuildFromBigQuery(runId: string): Promise<Record<string,
     opp.set(r.referring_domain, o);
   }
   const opportunities = [...opp.values()].sort((a, b) => b.targetsCount - a.targetsCount || (b.rank ?? 0) - (a.rank ?? 0));
+  const pairAcc = new Map<string, any>();
+  for (const r of interRows) {
+    const target = pairIds.get(r.request_id);
+    if (!target || !r.referring_domain) continue;
+    const key = `${target}|${r.referring_domain}`;
+    const p = pairAcc.get(key) ?? { target, source: r.referring_domain, peers: [], peersCount: 0, backlinks: 0, rank: null, spamScore: null, method: "A" };
+    if (r.target && !p.peers.includes(r.target)) p.peers.push(r.target);
+    p.peersCount = p.peers.length;
+    p.backlinks += Number(r.backlinks ?? 0);
+    if (typeof r.rank === "number") p.rank = Math.max(p.rank ?? 0, r.rank);
+    if (typeof r.backlinks_spam_score === "number") p.spamScore = Math.max(p.spamScore ?? 0, r.backlinks_spam_score);
+    const t = traffic.get(r.referring_domain);
+    if (t) { p.totalEtv = t.etv; p.totalKeywords = t.count; }
+    pairAcc.set(key, p);
+  }
+  const pairs = [...pairAcc.values()];
+  const pairRuns: Record<string, any> = {};
+  for (const [target, c] of pairCalls) {
+    pairRuns[target] = {
+      at: c.fetched_at, method: "A",
+      peers: Object.values<string>(c.task?.targets ?? {}).map(String),
+      count: pairs.filter((p) => p.target === target).length,
+    };
+  }
   const myDomain = Array.isArray(interCall?.task?.exclude_targets) ? String(interCall!.task.exclude_targets[0] ?? "") : "";
 
   // Journal
@@ -338,6 +370,8 @@ export async function rebuildFromBigQuery(runId: string): Promise<Record<string,
     myDomain,
     opportunities,
     opportunityTargets: interTargets,
+    pairs,
+    pairRuns,
     spent: calls.reduce((s, c) => s + (c.cost ?? 0), 0),
     log,
     restoredFrom: "bigquery",

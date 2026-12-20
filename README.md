@@ -9,7 +9,7 @@ Console de pilotage de la chaîne **niche → catégories Google → mots-clés 
 | 2 | Domaines concurrents | `dataforseo_labs/google/serp_competitors/live` (par lots) |
 | 3 | Nettoyage et pertinence netlinking | côté code + `dataforseo_labs/google/bulk_traffic_estimation/live` + `backlinks/bulk_ranks/live` |
 | 4 | Backlinks | `backlinks/summary/live`, `backlinks/backlinks/live`, `backlinks/referring_domains/live` |
-| 5 | Opportunités | `backlinks/domain_intersection/live` |
+| 5 | Couples cible ← source (intermédiation) | `backlinks/domain_intersection/live` (méthode A) ou calcul local (méthode B) |
 
 ## Projets et marchés
 
@@ -18,6 +18,17 @@ Chaque **projet** a son marché (`location_code` / `language_code`, France par d
 - **Changer de marché** sur un projet qui a déjà des résultats crée un nouveau projet (mêmes catégories et réglages) : l'ancien est conservé.
 - **Nouveau / Dupliquer / Supprimer / Exporter / Importer** dans la barre latérale. Supprimer ne touche pas aux données archivées dans BigQuery.
 - Le référentiel des catégories Google est le même pour tous les marchés : seule la sélection de catégories change d'un projet à l'autre.
+
+## Couples d'intermédiation (étape 5)
+
+Pour chaque **domaine cible**, on cherche les **domaines sources** qui font des liens vers d'autres sites de la niche (ses **pairs**) mais pas encore vers lui. Chaque résultat est un couple *cible ← source*.
+
+- **Cibles** : les domaines sélectionnés à l'étape 3 (cliquables pour en retirer), plus une liste libre de domaines clients hors sélection.
+- **Pairs d'une cible** : les autres domaines sélectionnés à l'étape 3, dans leur ordre (20 au plus pour la méthode A).
+- **Méthode A (DataForSEO)** : 1 appel `domain_intersection` par cible (`targets` = pairs, `exclude_targets` = cible, mode `partial`, 1 000 sources au plus). Les sources qui font déjà un lien vers la cible sont exclues par l'API.
+- **Méthode B (locale, gratuite)** : à partir des domaines référents et backlinks récupérés à l'étape 4. Couverture limitée à ce qui a été récupéré ; si la cible n'a pas de données à l'étape 4, les liens existants ne peuvent pas être exclus (couples marqués ⚠).
+- Tableau : cible, source, nombre de pairs liés et lesquels, rank, liens vers les pairs, spam score, trafic de la source (bouton *Estimer le trafic des sources*) et taille par rapport à la fourchette de l'étape 3. Filtres par cible, pairs liés minimum, spam maximum, fourchette de trafic ; export CSV.
+- Recalculer une cible remplace ses couples. Les couples font partie du projet (sauvegarde cloud) et sont retrouvés par *Reconstituer* depuis BigQuery (méthode A).
 
 ## Sauvegarde et historique
 
