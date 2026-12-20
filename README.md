@@ -10,6 +10,7 @@ Console de pilotage de la chaîne **niche → catégories Google → mots-clés 
 | 3 | Nettoyage et pertinence netlinking | côté code + `dataforseo_labs/google/bulk_traffic_estimation/live` + `backlinks/bulk_ranks/live` |
 | 4 | Backlinks | `backlinks/summary/live`, `backlinks/backlinks/live`, `backlinks/referring_domains/live` |
 | 5 | Couples cible ← source (intermédiation) | `backlinks/domain_intersection/live` (méthode A) ou calcul local (méthode B) |
+| 6 | Contacts des prospects (WHOIS + pages du site, import CRM) | `domain_analytics/whois/overview/live`, `on_page/content_parsing/live` |
 
 ## Projets et marchés
 
@@ -33,6 +34,16 @@ Pour chaque **domaine cible**, on cherche les **domaines sources** qui font des 
   - *Sources* (vendeurs à recruter) : une ligne par source, avec le nombre de cibles pour lesquelles elle est une opportunité, les sites de la niche qu'elle lie, rank, spam, trafic, et le **format probable** de ses liens (article sponsorisé, lien dans un article, annuaire, sitewide, forum), la part de liens dofollow et un exemple de page. Le format est déduit des backlinks récupérés à l'étape 4 (adresse de la page, ancre, texte autour : `lib/linkFormat.ts`) ; c'est une heuristique à confirmer en ouvrant l'exemple ;
   - *Cibles* (acheteurs à démarcher) : une ligne par cible, avec le nombre de couples, les couples forts (source liée à 3 pairs ou plus), les meilleures sources, et ses domaines référents comparés à la moyenne de ses pairs (résumé de l'étape 4).
 - Recalculer une cible remplace ses couples. Les couples font partie du projet (sauvegarde cloud) et sont retrouvés par *Reconstituer* depuis BigQuery (méthode A).
+
+## Contacts des prospects (étape 6)
+
+Pour les sources et cibles des couples (et des domaines ajoutés à la main) :
+
+- **WHOIS** (`domain_analytics/whois/overview/live`, lots de 100 domaines) : date de création (âge), expiration, registrar, trafic estimé, domaines référents. Alertes : domaine expiré, expirant sous 45 jours, créé il y a moins d'un an. Le WHOIS de DataForSEO **ne contient pas les coordonnées du titulaire** (masquées depuis le RGPD) et beaucoup de .fr en sont absents.
+- **Pages du site** (`on_page/content_parsing/live`, ≈ 0,0002 $ la page) : accueil, puis jusqu'à 3 pages trouvées dans ses liens (publicité / partenariats pour une source, contact, mentions légales, à propos). On en tire emails (y compris « [at] »), téléphones, société, SIREN, directeur de la publication, réseaux sociaux. L'email retenu est classé selon le rôle (publicite@ d'abord pour une source, contact@ pour une cible ; noreply, dpo, rgpd… écartés).
+- **Import CRM** : automatique après la lecture (option), ou par sélection. Les champs déjà renseignés à la main (email, téléphone, contact) ne sont jamais écrasés ; les autres emails trouvés restent cliquables dans la fiche.
+
+Détail : `lib/enrich.ts`, `components/Step6Contacts.tsx`.
 
 ## CRM (activité commerciale)
 

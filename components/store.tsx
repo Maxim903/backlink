@@ -7,6 +7,7 @@ import { kv } from "@/lib/idb";
 import { downloadProject, fingerprint, listRemote, uploadProject, type RemoteList } from "@/lib/cloud";
 import { marketLabel } from "@/lib/markets";
 import type { Pair, PairMethod, PairRun } from "@/lib/pairs";
+import type { Enrichment } from "@/lib/enrich";
 
 export interface Category { code: number; name?: string }
 export interface Keyword {
@@ -91,6 +92,10 @@ export interface State {
   pairs: Pair[];
   /** Dernier calcul par cible. */
   pairRuns: Record<string, PairRun>;
+  // Étape 6 – enrichissement des domaines (WHOIS, contacts)
+  enrich: Record<string, Enrichment>;
+  /** Domaines ajoutés à la main pour l'enrichissement, une ligne « domaine » ou « domaine;source|cible ». */
+  enrichExtra: string;
   // Pilotage
   spent: number;
   log: LogEntry[];
@@ -129,6 +134,8 @@ export const initialState: State = {
   pairMaxPeers: 20,
   pairs: [],
   pairRuns: {},
+  enrich: {},
+  enrichExtra: "",
   spent: 0,
   log: [],
 };

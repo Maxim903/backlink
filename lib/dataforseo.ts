@@ -21,6 +21,9 @@ export const ALLOWED_ENDPOINTS: Record<string, "GET" | "POST"> = {
   "/v3/backlinks/referring_domains/live": "POST",
   // Étape 5 – opportunités
   "/v3/backlinks/domain_intersection/live": "POST",
+  // Étape 6 – enrichissement des prospects (WHOIS, pages contact / mentions légales)
+  "/v3/domain_analytics/whois/overview/live": "POST",
+  "/v3/on_page/content_parsing/live": "POST",
   // Pilotage – solde du compte
   "/v3/appendix/user_data": "GET",
 };

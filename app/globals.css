@@ -292,3 +292,5 @@ details.template summary { cursor: pointer; }
 .score.s-lo { color: #b91c1c; }
 .on-row td { font-weight: 600; }
 .mr { margin-right: 14px; }
+.mr-s { margin-right: 8px; }
+.site-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; }
