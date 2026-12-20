@@ -40,10 +40,15 @@ Pour chaque **domaine cible**, on cherche les **domaines sources** qui font des 
 Pour les sources et cibles des couples (et des domaines ajoutés à la main) :
 
 - **WHOIS** (`domain_analytics/whois/overview/live`, lots de 100 domaines) : date de création (âge), expiration, registrar, trafic estimé, domaines référents. Alertes : domaine expiré, expirant sous 45 jours, créé il y a moins d'un an. Le WHOIS de DataForSEO **ne contient pas les coordonnées du titulaire** (masquées depuis le RGPD) et beaucoup de .fr en sont absents.
-- **Pages du site** (`on_page/content_parsing/live`, ≈ 0,0002 $ la page) : accueil, puis jusqu'à 3 pages trouvées dans ses liens (publicité / partenariats pour une source, contact, mentions légales, à propos). On en tire emails (y compris « [at] »), téléphones, société, SIREN, directeur de la publication, réseaux sociaux. L'email retenu est classé selon le rôle (publicite@ d'abord pour une source, contact@ pour une cible ; noreply, dpo, rgpd… écartés).
+- **Pages du site** : accueil, puis jusqu'à 3 pages trouvées dans ses liens (publicité / partenariats pour une source, contact, mentions légales, à propos). Trois modes :
+  - *Gratuite, puis DataForSEO en secours* (par défaut) : le serveur de la console lit la page lui-même (`/api/page`, gratuit). Si le site bloque (anti-robots, 403/429, panne), la page est lue par `on_page/content_parsing/live` (≈ 0,0002 $), et les autres pages du site aussi. Si aucun email n'est trouvé, l'accueil est relu par DataForSEO avec JavaScript (site construit en JavaScript), plus cher.
+  - *Gratuite seulement* ou *DataForSEO seulement*.
+
+  On en tire emails (y compris « [at] » et données structurées JSON-LD), téléphones, société, SIREN, directeur de la publication, réseaux sociaux. L'email retenu est classé selon le rôle (publicite@ d'abord pour une source, contact@ pour une cible ; noreply, dpo, rgpd… écartés).
+  La lecture gratuite refuse les adresses internes (protection SSRF), suit 5 redirections au plus, lit 2 Mo et 12 s au maximum par page.
 - **Import CRM** : automatique après la lecture (option), ou par sélection. Les champs déjà renseignés à la main (email, téléphone, contact) ne sont jamais écrasés ; les autres emails trouvés restent cliquables dans la fiche.
 
-Détail : `lib/enrich.ts`, `components/Step6Contacts.tsx`.
+Détail : `lib/enrich.ts`, `lib/fetchPage.ts`, `components/Step6Contacts.tsx`.
 
 ## CRM (activité commerciale)
 

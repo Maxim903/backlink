@@ -10,7 +10,7 @@ import { FORMAT_LABEL, sourceFormats } from "@/lib/linkFormat";
 import { STAGE_LABEL, upsertProspects, type Prospect } from "@/lib/crm";
 import {
   buildContacts, domainAge, parseWhois, pickPages, readPage, whoisFlags,
-  type ContactInfo, type EnrichKind, type Enrichment, type PageKind, type WhoisInfo,
+  type ContactInfo, type EnrichKind, type Enrichment, type PageKind, type PageRead, type PageVia, type WhoisInfo,
 } from "@/lib/enrich";
 
 const WHOIS = "/v3/domain_analytics/whois/overview/live";
@@ -27,6 +27,37 @@ interface Row {
   format?: string;
   e?: Enrichment;
 }
+
+/** Mode de lecture des pages. */
+type ReadMode = "secours" | "gratuit" | "dataforseo";
+const MODE_LABEL: Record<ReadMode, string> = {
+  secours: "Gratuite, puis DataForSEO en secours",
+  gratuit: "Gratuite seulement",
+  dataforseo: "DataForSEO seulement",
+};
+const VIA_LABEL: Record<PageVia, string> = { direct: "lecture gratuite", dataforseo: "DataForSEO", "dataforseo-js": "DataForSEO avec JavaScript" };
+
+class ReadError extends Error {
+  constructor(message: string, readonly code?: string, readonly status?: number | null) { super(message); }
+}
+
+/** Lecture gratuite par le serveur de la console. */
+async function readDirect(url: string): Promise<any> {
+  const res = await fetch("/api/page", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }) });
+  const json = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+  if (!res.ok || json.error) throw new ReadError(json.error ?? `HTTP ${res.status}`, json.code, json.status);
+  return json.item;
+}
+
+/** Échec de la lecture gratuite qui mérite un essai DataForSEO (blocage, anti-robots, panne) ; pas une page absente. */
+const worthFallback = (e: unknown) => {
+  const r = e instanceof ReadError ? e : null;
+  if (!r) return true;
+  if (r.code === "invalid" || r.code === "notHtml") return false;
+  if (r.code === "http") return (r.status ?? 0) >= 500;
+  if (r.code === "network" && /DNS/.test(r.message)) return false;
+  return true;
+};
 
 const PAGE_LABEL: Record<PageKind, string> = { accueil: "accueil", contact: "contact", mentions: "mentions légales", publicite: "publicité", apropos: "à propos" };
 
@@ -45,10 +76,12 @@ export default function Step6Contacts() {
   const [onlyNew, setOnlyNew] = useState(false);
   const [maxPages, setMaxPages] = useState(3);
   const [autoImport, setAutoImport] = useState(true);
+  const [mode, setMode] = useState<ReadMode>("secours");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [progress, setProgress] = useState({ done: 0, total: 0, label: "" });
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [readStats, setReadStats] = useState<string | null>(null);
 
   const formats = useMemo(() => sourceFormats(state.backlinks), [state.backlinks]);
 
@@ -114,31 +147,68 @@ export default function Step6Contacts() {
     return out;
   };
 
-  const parse = async (url: string, info: string) => {
-    const res = await call<any>(PARSE, { url, accept_language: "fr-FR", disable_cookie_popup: true, markdown_view: true }, info);
+  const parse = async (url: string, info: string, js = false) => {
+    const task: Record<string, unknown> = { url, accept_language: "fr-FR", disable_cookie_popup: true, markdown_view: true };
+    if (js) task.enable_javascript = true;
+    const res = await call<any>(PARSE, task, info);
     const item = res[0]?.items?.[0];
     const code = item?.status_code;
     if (!item || (typeof code === "number" && code >= 400)) throw new Error(code ? `HTTP ${code}` : "page vide");
     return item;
   };
 
+  /** Une page : lecture gratuite d'abord, DataForSEO en secours selon le mode. */
+  const readOne = async (url: string, kind: PageKind, domain: string, site: { blocked?: boolean }): Promise<PageRead> => {
+    const info = `Page ${PAGE_LABEL[kind]} ${domain}`;
+    let directError: unknown = null;
+    // Un site qui a bloqué la lecture gratuite est lu directement par DataForSEO pour ses autres pages.
+    if (mode !== "dataforseo" && !(mode === "secours" && site.blocked)) {
+      try { return { url, kind, item: await readDirect(url), via: "direct" }; }
+      catch (e) {
+        directError = e;
+        if (e instanceof ReadError && (e.code === "challenge" || e.code === "blocked")) site.blocked = true;
+      }
+      if (mode === "gratuit" || !worthFallback(directError)) return { url, kind, error: (directError as Error).message, via: "direct" };
+    }
+    try { return { url, kind, item: await parse(url, info), via: "dataforseo" }; }
+    catch (e) {
+      const m = directError ? `gratuit : ${(directError as Error).message} ; DataForSEO : ${(e as Error).message}` : (e as Error).message;
+      return { url, kind, error: m, via: "dataforseo" };
+    }
+  };
+
   const contactsOf = async (row: { domain: string; kind: EnrichKind }) => {
     const at = new Date().toISOString();
-    const pages: { url: string; kind: PageKind; item?: any; error?: string }[] = [];
+    const pages: PageRead[] = [];
+    const site: { blocked?: boolean } = {};
     // Accueil : https://domaine/, puis https://www.domaine/ en cas d'échec.
-    let home: any = null;
+    let home: PageRead | null = null;
     for (const url of [`https://${row.domain}/`, `https://www.${row.domain}/`]) {
-      try { home = await parse(url, `Page d'accueil ${row.domain}`); pages.push({ url, kind: "accueil", item: home }); break; }
-      catch (e) { if (url.includes("www.")) pages.push({ url, kind: "accueil", error: (e as Error).message }); }
+      const r = await readOne(url, "accueil", row.domain, site);
+      if (r.item) { home = r; pages.push(r); break; }
+      if (url.includes("www.")) pages.push(r);
     }
-    if (home) {
-      const h = readPage(home);
-      for (const p of pickPages(row.domain, h.links, row.kind, Math.max(0, maxPages - 1), h.emails.length > 0)) {
-        try { pages.push({ ...p, item: await parse(p.url, `Page ${PAGE_LABEL[p.kind]} ${row.domain}`) }); }
-        catch (e) { pages.push({ ...p, error: (e as Error).message }); }
+    const readLinked = async (homeItem: any) => {
+      const h = readPage(homeItem);
+      const done = new Set(pages.filter((p) => p.item).map((p) => p.kind));
+      const todo = pickPages(row.domain, h.links, row.kind, Math.max(0, maxPages - 1), h.emails.length > 0).filter((p) => !done.has(p.kind));
+      for (const p of todo) pages.push(await readOne(p.url, p.kind, row.domain, site));
+    };
+    if (home) await readLinked(home.item);
+
+    // Secours : rien trouvé en lecture gratuite (site construit en JavaScript, contenu chargé après coup) :
+    // l'accueil est relu par DataForSEO avec exécution du JavaScript, puis les pages qu'il fait apparaître.
+    const found = () => buildContacts(row.domain, row.kind, pages, at);
+    if (mode === "secours" && home?.via === "direct" && !found().bestEmail) {
+      try {
+        const item = await parse(home.url, `Accueil ${row.domain} (JavaScript)`, true);
+        pages.push({ url: home.url, kind: "accueil", item, via: "dataforseo-js" });
+        await readLinked(item);
+      } catch (e) {
+        pages.push({ url: home.url, kind: "accueil", error: `DataForSEO JavaScript : ${(e as Error).message}`, via: "dataforseo-js" });
       }
     }
-    return buildContacts(row.domain, row.kind, pages, at);
+    return found();
   };
 
   const runContacts = async (rs: Row[]) => {
@@ -148,7 +218,7 @@ export default function Step6Contacts() {
     let done = 0;
     setProgress({ done: 0, total: unique.length, label: "Contacts" });
     const errors: string[] = [];
-    await pool(unique, 3, async (r) => {
+    await pool(unique, mode === "dataforseo" ? 3 : 4, async (r) => {
       try { const c = await contactsOf(r); out.set(r.domain, c); setEnrich(r.domain, { contacts: c }); }
       catch (e) { errors.push(`${r.domain} : ${(e as Error).message}`); }
       setProgress({ done: ++done, total: unique.length, label: "Contacts" });
@@ -175,6 +245,11 @@ export default function Step6Contacts() {
       setError((e as Error).message);
     } finally {
       setBusy(null);
+    }
+    if (what !== "whois") {
+      const reads = domainsOf(rs).flatMap((d) => fresh[d]?.contacts?.pages ?? []).filter((p) => p.ok);
+      const n = (v: PageVia) => reads.filter((p) => (p.via ?? "dataforseo") === v).length;
+      setReadStats(`${n("direct")} page(s) lue(s) gratuitement, ${n("dataforseo")} par DataForSEO${n("dataforseo-js") ? `, ${n("dataforseo-js")} par DataForSEO avec JavaScript` : ""}.`);
     }
     if (autoImport && what !== "whois") importRows(rs.map((r) => r.key), true, fresh);
   };
@@ -216,7 +291,7 @@ export default function Step6Contacts() {
     <section>
       <StepHeader n={6} title="Contacts des prospects" endpoint={`${WHOIS} · ${PARSE}`}>
         Pour les sources et les cibles des couples : WHOIS (âge du domaine, expiration, registrar, trafic, domaines référents) et lecture
-        des pages du site (accueil, contact, mentions légales, publicité) pour trouver emails, téléphones, société, SIREN, directeur de
+        des pages du site (accueil, contact, mentions légales, publicité), gratuite d'abord, DataForSEO en secours, pour trouver emails, téléphones, société, SIREN, directeur de
         la publication et réseaux sociaux. Puis import automatique dans le CRM, coordonnées remplies.
       </StepHeader>
 
@@ -229,7 +304,12 @@ export default function Step6Contacts() {
               <option value="cible">Cibles ({rows.filter((r) => r.kind === "cible").length})</option>
             </select>
           </Field>
-          <Field label="Pages lues par site" hint="Accueil + pages trouvées dans ses liens. Chaque page est une requête payante.">
+          <Field label="Lecture des pages" hint="La lecture gratuite passe par le serveur de la console. DataForSEO prend le relais si le site la bloque, ou relit l'accueil avec JavaScript si aucun email n'est trouvé.">
+            <select value={mode} onChange={(e) => setMode(e.target.value as ReadMode)}>
+              {(Object.keys(MODE_LABEL) as ReadMode[]).map((m) => <option key={m} value={m}>{MODE_LABEL[m]}</option>)}
+            </select>
+          </Field>
+          <Field label="Pages lues par site" hint="Accueil + pages trouvées dans ses liens (publicité, contact, mentions légales).">
             <select value={maxPages} onChange={(e) => setMaxPages(+e.target.value)}>
               {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n === 1 ? "1 (accueil seul)" : n}</option>)}
             </select>
@@ -252,8 +332,8 @@ export default function Step6Contacts() {
           <button className="btn ghost" disabled={!!busy || !withEmail.length} onClick={() => importRows(withEmail.map((r) => r.key), true)}>Importer tous ceux avec email ({withEmail.length})</button>
         </div>
         <p className="small muted">
-          Coût indicatif : ≈ 0,0002 $ par page lue (≈ 0,0006 $ par site avec 3 pages) ; WHOIS : un appel par lot de 100 domaines. Le coût réel de
-          chaque appel est dans le journal. {enriched.length ? `${enriched.length} site(s) lu(s), ${withEmail.length} avec email.` : ""}
+          Lecture gratuite : aucun coût. DataForSEO (secours) : ≈ 0,0002 $ par page, plus cher avec JavaScript ; WHOIS : un appel par lot de
+          100 domaines. Le coût réel de chaque appel est dans le journal. {readStats} {enriched.length ? `${enriched.length} site(s) lu(s), ${withEmail.length} avec email.` : ""}
           {whoisMissing ? ` ${whoisMissing} domaine(s) absent(s) de la base WHOIS de DataForSEO (fréquent pour les .fr).` : ""}
         </p>
         <Progress done={progress.done} total={progress.total} label={progress.label} />
@@ -292,9 +372,11 @@ export default function Step6Contacts() {
               if (!c) return <span className="muted">–</span>;
               const link = (u: string | undefined, l: string) => u ? <a key={l} href={u} target="_blank" rel="noreferrer noopener" className="small">{l}</a> : null;
               const failed = c.pages.filter((p) => !p.ok);
+              const paid = c.pages.filter((p) => p.ok && p.via && p.via !== "direct").length;
               return (
                 <span className="small links-list">
                   {link(c.adsUrl, "publicité")} {link(c.contactUrl, "contact")} {link(c.legalUrl, "mentions")}
+                  {paid > 0 && <span className="muted" title={c.pages.filter((p) => p.ok).map((p) => `${PAGE_LABEL[p.kind]} : ${VIA_LABEL[p.via ?? "dataforseo"]}`).join("\n")}> $</span>}
                   {failed.length > 0 && <span className="error-text" title={failed.map((p) => `${p.url} : ${p.error}`).join("\n")}> ✕{failed.length}</span>}
                 </span>
               );
