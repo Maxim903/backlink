@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useCrm } from "./CrmProvider";
 import { ProspectDetail, ProspectList, StageBadge, dateFr, eur } from "./Prospects";
 import { OrderList, type OrderDraft } from "./Orders";
 import { ErrorBox, Field, Stat } from "../ui";
 import { fmt } from "@/lib/client";
+import { marketLabel } from "@/lib/markets";
+import { useStore } from "../store";
 import { ORDER_LABEL, REALIZED, STAGES, crmStats, emailPerformance, isOpen, today, uid, type PerfRow, type ProspectKind, type Template } from "@/lib/crm";
 import {
   AI_MODELS, DEFAULT_EFFORT, DEFAULT_MODEL, EFFORT_LABEL, PROVIDER_ENV, PROVIDER_LABEL, SKILLS, SKILL_LABEL, modelLabel, parseModelKey,
@@ -16,11 +18,14 @@ import { useAiProviders } from "./Agent";
 type Tab = "dashboard" | "todo" | "prospects" | "orders" | "settings";
 
 export default function Crm() {
-  const { crm, ready, save, reload, overwrite } = useCrm();
+  const { crm, ready, save, reload, overwrite, runId } = useCrm();
+  const { state: project } = useStore();
   const [tab, setTab] = useState<Tab>("dashboard");
   const [openId, setOpenId] = useState<string | null>(null);
   const [draft, setDraft] = useState<OrderDraft | null>(null);
   const stats = useMemo(() => crmStats(crm), [crm]);
+  // Changement de projet : la fiche ouverte appartenait à l'autre projet.
+  useEffect(() => { setOpenId(null); setDraft(null); }, [runId]);
 
   const open = (id: string) => { setOpenId(id); setTab("prospects"); window.scrollTo(0, 0); };
   const openByDomain = (domain: string, kind: ProspectKind) => {
@@ -37,9 +42,10 @@ export default function Crm() {
     <section>
       <header className="step-header">
         <div className="step-kicker">Activité commerciale</div>
-        <h1>CRM</h1>
+        <h1>CRM · {project.niche || "projet sans nom"} <span className="muted small">{marketLabel(project.locationCode, project.languageCode)}</span></h1>
         <div className="step-intro">
-          Prospection des sources (sites qui publient) et des cibles (clients), relances, tarifs, commandes et chiffre d&apos;affaires.
+          Prospection des sources (sites qui publient) et des cibles (clients), relances, tarifs, commandes et chiffre d&apos;affaires
+          du projet ouvert. Chaque projet a son propre CRM ; les réglages et modèles d&apos;emails sont communs.
           <span className="small muted"> · {saveLabel(save)}</span>
         </div>
       </header>

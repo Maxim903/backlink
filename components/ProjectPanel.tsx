@@ -3,10 +3,29 @@
 import { useRef, useState } from "react";
 import { cloneSettings, freshProject, hasResults, newRunId, useStore, type State } from "./store";
 import { MARKETS, marketLabel } from "@/lib/markets";
+import { kv } from "@/lib/idb";
+import { projectOf, type CrmProject } from "@/lib/crm";
+import { localKey, projectDoc, useCrm } from "./crm/CrmProvider";
 
 /** Barre latérale : projets (un par marché / niche) et marché du projet courant. */
 export default function ProjectPanel() {
-  const { state, update, projects, openProject, createProject, deleteProject, busy } = useStore();
+  const { state, update, projects, openProject, createProject, deleteProject, busy, remote, restoreProject } = useStore();
+  const { crm, runId: crmRunId } = useCrm();
+  const [opening, setOpening] = useState(false);
+  // Projets sauvegardés dans le bucket mais absents de ce navigateur (autre ordinateur, navigateur vidé…).
+  const cloudOnly = (remote?.saved ?? []).filter((p) => !projects.some((x) => x.id === p.id));
+
+  const choose = async (value: string) => {
+    setOpening(true);
+    try {
+      if (value.startsWith("cloud:")) await restoreProject(value.slice(6), "cloud");
+      else await openProject(value);
+    } catch (e) {
+      alert(`Ouverture du projet impossible : ${(e as Error).message}`);
+    } finally {
+      setOpening(false);
+    }
+  };
   const fileRef = useRef<HTMLInputElement>(null);
   const [custom, setCustom] = useState(false);
 
@@ -30,7 +49,9 @@ export default function ProjectPanel() {
   };
 
   const exportProject = () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    // Le fichier contient aussi le CRM du projet (prospects, historique, tarifs, commandes).
+    const data = crmRunId === state.runId ? { ...state, crm: projectOf(crm, state.runId) } : state;
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `projet-${state.niche || "niche"}-${state.runId}.json`;
@@ -39,8 +60,13 @@ export default function ProjectPanel() {
 
   const importProject = async (file: File) => {
     try {
-      const s = JSON.parse(await file.text()) as State;
-      await createProject({ ...freshProject(), ...s, runId: s.runId || newRunId() });
+      const { crm: projectCrm, ...s } = JSON.parse(await file.text()) as State & { crm?: CrmProject };
+      const id = s.runId || newRunId();
+      if (id === state.runId) { alert("Ce projet est déjà ouvert : ouvrez-en un autre avant d'importer ce fichier."); return; }
+      if (projects.some((p) => p.id === id) && !confirm("Ce projet existe déjà dans ce navigateur : le remplacer par le fichier (CRM du projet compris) ?")) return;
+      // CRM du fichier : copie locale datée de maintenant, elle sera envoyée dans le bucket à l'ouverture.
+      if (projectCrm) await kv.set(localKey(projectDoc(id)), { ...projectCrm, runId: id, updatedAt: new Date().toISOString() });
+      await createProject({ ...freshProject(), ...s, runId: id });
     } catch {
       alert("Fichier de projet invalide.");
     }
@@ -53,15 +79,26 @@ export default function ProjectPanel() {
         <select
           className="project-select"
           value={state.runId}
-          disabled={!!busy}
-          onChange={(e) => openProject(e.target.value)}
+          disabled={!!busy || opening}
+          onChange={(e) => choose(e.target.value)}
           aria-label="Projet ouvert"
         >
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {(p.niche || "Sans nom") + " · " + p.market + (p.keywords ? ` · ${p.keywords} mots-clés` : "")}
-            </option>
-          ))}
+          <optgroup label="Dans ce navigateur">
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {(p.niche || "Sans nom") + " · " + p.market + (p.keywords ? ` · ${p.keywords} mots-clés` : "")}
+              </option>
+            ))}
+          </optgroup>
+          {cloudOnly.length > 0 && (
+            <optgroup label="Dans le cloud (à télécharger)">
+              {cloudOnly.map((p) => (
+                <option key={p.id} value={`cloud:${p.id}`}>
+                  {(p.niche || "Sans nom") + (p.locationCode && p.languageCode ? " · " + marketLabel(p.locationCode, p.languageCode) : "") + (p.keywords ? ` · ${p.keywords} mots-clés` : "")}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
         <div className="row tight wrap">
           <button className="btn ghost sm" disabled={!!busy} onClick={() => createProject(freshProject({ locationCode: state.locationCode, languageCode: state.languageCode }))}>
@@ -84,7 +121,8 @@ export default function ProjectPanel() {
           </button>
         </div>
         <input ref={fileRef} type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && importProject(e.target.files[0])} />
-        <div className="small muted">run_id : <code>{state.runId}</code> · {projects.length} projet(s)</div>
+        {opening && <div className="small muted">Ouverture du projet…</div>}
+        <div className="small muted">run_id : <code>{state.runId}</code> · {projects.length} projet(s){cloudOnly.length ? ` + ${cloudOnly.length} dans le cloud` : ""}</div>
       </div>
 
       <div className="side-block">
