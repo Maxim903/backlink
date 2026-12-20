@@ -1,4 +1,4 @@
-import { contact, hero, mailto, site } from "@/data/site";
+import { contact, hero, site } from "@/data/site";
 
 // The only dark band of the page: it closes the page on the brand navy.
 export default function FinalCta() {
@@ -8,7 +8,7 @@ export default function FinalCta() {
         <h2 id="contact-title" className="max-w-[18ch] font-display text-5xl leading-[1.05] text-white md:text-6xl">{contact.advertiser.title}</h2>
         <p className="mt-6 max-w-[58ch] text-lg leading-relaxed text-navy-muted">{contact.advertiser.text}</p>
         <div className="mt-10 flex flex-wrap items-center gap-4">
-          <a href={mailto(contact.advertiser.subject)} className="rounded-full bg-accent-bright px-6 py-3.5 font-medium text-navy transition-colors hover:bg-white">
+          <a href="/order" className="rounded-full bg-accent-bright px-6 py-3.5 font-medium text-navy transition-colors hover:bg-white">
             {contact.advertiser.label}
           </a>
           <a href={hero.secondary.href} className="rounded-full border border-white/40 px-6 py-3.5 font-medium text-white transition-colors hover:bg-white/10">

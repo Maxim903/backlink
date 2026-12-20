@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useCrm } from "./CrmProvider";
 import { ProspectDetail, ProspectList, StageBadge, dateFr, eur } from "./Prospects";
 import { OrderList, type OrderDraft } from "./Orders";
+import { SiteRequests } from "./SiteRequests";
 import { ErrorBox, Field, Stat } from "../ui";
 import { fmt } from "@/lib/client";
 import { marketLabel } from "@/lib/markets";
@@ -15,7 +16,7 @@ import {
 } from "@/lib/ai/models";
 import { useAiProviders } from "./Agent";
 
-type Tab = "dashboard" | "todo" | "prospects" | "orders" | "settings";
+type Tab = "dashboard" | "requests" | "todo" | "prospects" | "orders" | "settings";
 
 export default function Crm() {
   const { crm, ready, save, reload, overwrite, runId } = useCrm();
@@ -23,6 +24,11 @@ export default function Crm() {
   const [tab, setTab] = useState<Tab>("dashboard");
   const [openId, setOpenId] = useState<string | null>(null);
   const [draft, setDraft] = useState<OrderDraft | null>(null);
+  const [newRequests, setNewRequests] = useState(0);
+  useEffect(() => {
+    fetch("/api/inbox", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null))
+      .then((j) => j && setNewRequests(j.requests.filter((x: { status: string }) => x.status === "nouvelle").length)).catch(() => {});
+  }, []);
   const stats = useMemo(() => crmStats(crm), [crm]);
   // Changement de projet : la fiche ouverte appartenait à l'autre projet.
   useEffect(() => { setOpenId(null); setDraft(null); }, [runId]);
@@ -63,6 +69,7 @@ export default function Crm() {
 
       <div className="tabs crm-tabs">
         <button className={tab === "dashboard" ? "on" : ""} onClick={() => setTab("dashboard")}>Tableau de bord</button>
+        <button className={tab === "requests" ? "on" : ""} onClick={() => setTab("requests")}>Demandes du site{newRequests ? ` (${newRequests} nouvelle${newRequests > 1 ? "s" : ""})` : ""}</button>
         <button className={tab === "todo" ? "on" : ""} onClick={() => setTab("todo")}>À faire{todoCount ? ` (${todoCount})` : ""}</button>
         <button className={tab === "prospects" ? "on" : ""} onClick={() => { setTab("prospects"); setOpenId(null); }}>Prospects ({crm.prospects.length})</button>
         <button className={tab === "orders" ? "on" : ""} onClick={() => setTab("orders")}>Commandes ({crm.orders.length})</button>
@@ -70,6 +77,7 @@ export default function Crm() {
       </div>
 
       {tab === "dashboard" && <Dashboard onTab={setTab} />}
+      {tab === "requests" && <SiteRequests onCount={setNewRequests} />}
       {tab === "todo" && <Todo onOpen={open} />}
       {tab === "prospects" && (openId
         ? <ProspectDetail id={openId} onClose={() => setOpenId(null)} onNewOrder={newOrder} />

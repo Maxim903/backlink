@@ -294,3 +294,15 @@ details.template summary { cursor: pointer; }
 .mr { margin-right: 14px; }
 .mr-s { margin-right: 8px; }
 .site-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+
+/* Demandes du site (vitrine) */
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0 0 14px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.pre { white-space: pre-wrap; }
+.badge.rq-nouvelle { background: #e8efff; color: #1846c4; }
+.badge.rq-devis_envoye { background: #fff4dc; color: #8a5a00; }
+.badge.rq-payee { background: #e3f5ea; color: #19804a; }
+.badge.rq-en_cours { background: #efe8ff; color: #5a2dbd; }
+.badge.rq-publiee { background: #dff3f7; color: #0a6f8c; }
+.badge.rq-annulee { background: #f3eded; color: #8d4b4b; }

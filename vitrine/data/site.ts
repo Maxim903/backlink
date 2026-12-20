@@ -17,7 +17,7 @@ export const hero = {
   title: "Your sponsored content on websites with a real audience",
   subtitle:
     "Sillage connects brands with publishers in their niche: a mention in an article people already read, a guest post or a sponsored article, published, verified and monitored over time.",
-  primary: { label: "Start a campaign", href: "#contact" },
+  primary: { label: "Start a campaign", href: "/order" },
   secondary: { label: "Become a publisher partner", href: "#publishers" },
 };
 
@@ -38,7 +38,7 @@ export const stats = {
 export const steps = [
   {
     title: "Get a tailored selection",
-    text: "Tell us your website, your niche, your target market and your budget. We hand-pick matching websites and send you each one with its audience, the formats it accepts and its price, before you order anything.",
+    text: "Tell us your website, your niche, your target market and your budget. We hand-pick matching websites and send you each one with its audience, the formats it accepts and its price. Approve the selection and pay securely online.",
   },
   {
     title: "Your content is published and verified",
@@ -93,7 +93,7 @@ export const offer = {
     { title: "A fit with your niche", text: "The topic, language and market match yours, so the mention makes sense to the reader." },
     { title: "A fair price", text: "We compare the price with the audience and the format, and tell you when a website is not worth it." },
   ],
-  cta: { label: "Request a tailored selection", subject: "Request a tailored selection" },
+  cta: { label: "Request a tailored selection", href: "/order" },
 };
 
 export const guarantees = [
@@ -152,6 +152,10 @@ export const faq = [
     a: "It depends on the publisher and the format. The expected turnaround is given for each website in your selection, before you order.",
   },
   {
+    q: "How do I pay?",
+    a: "Once you approve your selection, we send you a secure payment link (Stripe): card, Apple Pay or Google Pay, with an invoice issued automatically. Nothing is charged before you approve the exact price, and work starts once the payment is received.",
+  },
+  {
     q: "What happens if content is removed?",
     a: "Every piece of content is monitored. If it is removed or changed during the guaranteed period, you are notified and the content is replaced or refunded.",
   },
@@ -165,7 +169,7 @@ export const contact = {
   advertiser: {
     title: "Start your first campaign",
     text: "Tell us about your website, your niche and your budget: we will reply with a selection of websites and formats within two business days.",
-    label: "Email the advertiser team",
+    label: "Place an order",
     subject: "Start a campaign",
   },
   publisher: {
@@ -181,3 +185,16 @@ export const mailto = (subject: string) => `mailto:${site.email}?subject=${encod
 /** Number and price formatting (no localization: international English, US dollars). */
 export const fmtInt = new Intl.NumberFormat("en-US");
 export const usd = (v: number) => `$${fmtInt.format(v)}`;
+
+/** Order form (page /order). Payment happens after the quote, through a secure Stripe link. */
+export const order = {
+  title: "Order editorial placements",
+  intro:
+    "Tell us what you want to promote. Within two business days, we send you a tailored selection of websites with exact prices and a secure payment link. Nothing is charged before you approve it.",
+  budgets: ["Under $500", "$500 to $1,500", "$1,500 to $5,000", "Over $5,000", "Not sure yet"],
+  steps: [
+    { title: "Send your request", text: "Takes two minutes. No payment at this stage." },
+    { title: "Receive your selection", text: "Websites, formats and exact prices, within two business days." },
+    { title: "Approve and pay securely", text: "Card, Apple Pay or Google Pay through Stripe. An invoice is issued automatically." },
+  ],
+};
