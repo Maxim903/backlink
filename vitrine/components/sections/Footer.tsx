@@ -12,7 +12,7 @@ export default function Footer() {
         </div>
         <nav aria-label="Footer" className="grid grid-cols-2 gap-x-12 gap-y-3 text-sm">
           <a className="text-navy-muted hover:text-white" href="/#how-it-works">How it works</a>
-          <a className="text-navy-muted hover:text-white" href="/#catalog">Catalog</a>
+          <a className="text-navy-muted hover:text-white" href="/#offer">What we place</a>
           <a className="text-navy-muted hover:text-white" href="/#publishers">Publishers</a>
           <a className="text-navy-muted hover:text-white" href="/#transparency">Transparency</a>
           <Link className="text-navy-muted hover:text-white" href="/legal">Legal notice</Link>

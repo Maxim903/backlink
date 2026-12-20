@@ -37,8 +37,8 @@ export const stats = {
 
 export const steps = [
   {
-    title: "Choose a website and a format",
-    text: "Filter the catalog by niche, audience, traffic and budget. Every website shows the formats it accepts and their price before you order.",
+    title: "Get a tailored selection",
+    text: "Tell us your website, your niche, your target market and your budget. We hand-pick matching websites and send you each one with its audience, the formats it accepts and its price, before you order anything.",
   },
   {
     title: "Your content is published and verified",
@@ -69,6 +69,22 @@ export const formats = [
 ] as const;
 
 export type FormatId = (typeof formats)[number]["id"];
+
+/**
+ * "What we can place" section: what we offer, without listing websites.
+ * Starting prices are indicative, in US dollars; the final price depends on the website.
+ */
+export const offer = {
+  niches: ["Home & garden", "Finance", "Travel", "Health & wellness", "Tech", "Food", "Law", "Sports", "B2B & SaaS", "Local businesses"],
+  priceFrom: { "link-insertion": 80, "guest-post": 150, "sponsored-post": 150 } satisfies Record<FormatId, number>,
+  criteria: [
+    { title: "A real audience", text: "Organic traffic that we check over several months, not a spike or bought visits." },
+    { title: "Genuine editorial content", text: "Websites written for readers, with a clear topic and regular updates. No link farms or networks built to sell placements." },
+    { title: "A fit with your niche", text: "The topic, language and market match yours, so the mention makes sense to the reader." },
+    { title: "A fair price", text: "We compare the price with the audience and the format, and tell you when a website is not worth it." },
+  ],
+  cta: { label: "Request a tailored selection", subject: "Request a tailored selection" },
+};
 
 export const guarantees = [
   { title: "Publication check", text: "Every publication is checked: URL, text, link, link attributes and visibility to search engines." },
@@ -123,7 +139,7 @@ export const faq = [
   },
   {
     q: "How long does publication take?",
-    a: "It depends on the publisher and the format. The expected turnaround is shown on each catalog listing before you order.",
+    a: "It depends on the publisher and the format. The expected turnaround is given for each website in your selection, before you order.",
   },
   {
     q: "What happens if content is removed?",

@@ -28,7 +28,7 @@ npm run build && npm start   # version de production
 | Quoi | Où |
 |---|---|
 | Nom, email, textes de toutes les sections, FAQ, chiffres clés, témoignages | `data/site.ts` |
-| Sites du catalogue (fictifs) | `data/catalog.ts` |
+| Section « What we can place » (niches, prix de départ, critères de choix) | `data/site.ts` (`offer`) et `components/sections/OfferSection.tsx`. Pas de liste publique de sites : chaque annonceur reçoit une sélection sur mesure |
 | Graphe de la scène 3D (fictif, généré) | `data/graph.ts` (`buildGraph`) |
 | Couleurs et polices | `app/globals.css` (bloc `@theme`) et `app/layout.tsx` (polices). Thème clair : fond `#F6F8FB`, texte `#0B1020`, accent bleu canard `#0A6F8C`, violet `#5B3FD6` ; bandeau marine réservé à l'appel final et au pied de page |
 | Legal notice, privacy policy | `app/legal/page.tsx`, `app/privacy/page.tsx` (champs entre crochets à compléter). Les anciennes adresses `/mentions-legales` et `/confidentialite` redirigent (308) |
@@ -39,7 +39,8 @@ npm run build && npm start   # version de production
 
 - **Chiffres clés** : valeurs d'exemple. Remplacez-les par vos vrais chiffres dans `data/site.ts`, puis passez `stats.demo` à `false`.
 - **Témoignages** : seuls des témoignages réels sont publiés. Tant que `quote` et `author` sont vides, la section n'apparaît pas en production (des emplacements vides la remplacent en développement).
-- **Catalogue et graphe** : exemples fictifs, sans nom de domaine. Remplacez-les par vos sites partenaires.
+- **Graphe 3D** : sites fictifs générés, signalés « Demo website » au survol.
+- **Prix de départ** : `offer.priceFrom` dans `data/site.ts`, à ajuster à vos vrais tarifs.
 - **Legal notice** : identité, statut, SIREN et directeur de la publication restent obligatoires pour une activité française, même sur un site en anglais.
 - **Domaine et email** : `site.url` et `site.email` dans `data/site.ts` (valeurs provisoires `sillage-editorial.com`).
 

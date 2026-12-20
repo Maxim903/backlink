@@ -1,7 +1,8 @@
 // Fictional editorial network shown in the 3D scene (and in its static fallback image).
 // Generated deterministically (same graph on every load): replace `buildGraph` with your real data
 // (websites, niches, partnerships) while keeping the `GraphNode` / `GraphEdge` shape.
-import { THEMES, type Theme } from "./catalog";
+const THEMES = ["Home & garden", "Finance", "Travel", "Health & wellness", "Tech", "Food", "Law", "Sports"] as const;
+type Theme = (typeof THEMES)[number];
 
 export interface GraphNode {
   id: number;
