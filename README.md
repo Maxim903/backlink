@@ -19,6 +19,19 @@ Chaque **projet** a son marché (`location_code` / `language_code`, France par d
 - **Nouveau / Dupliquer / Supprimer / Exporter / Importer** dans la barre latérale. Supprimer ne touche pas aux données archivées dans BigQuery.
 - Le référentiel des catégories Google est le même pour tous les marchés : seule la sélection de catégories change d'un projet à l'autre.
 
+## Sauvegarde et historique
+
+Rien de ce qui a été lancé n'est perdu, même si le cache du navigateur est vidé ou si la console est ouverte ailleurs :
+
+- **Sauvegarde automatique** : chaque projet est envoyé dans `gs://baklink/projects/<run_id>.json.gz` (état complet compressé, résumé dans les métadonnées de l'objet) 5 secondes après chaque modification, et au changement de projet. Au chargement de la console, les projets du navigateur absents du bucket ou plus récents que leur copie y sont envoyés. Une copie du bucket plus récente (modifiée depuis un autre navigateur) n'est jamais écrasée.
+- **Vue *Historique*** (barre latérale) : tous les projets connus, qu'ils soient dans ce navigateur, dans le bucket ou seulement dans BigQuery (`api_calls`, un `run_id` par projet), avec marché, dates, étapes lancées, volumes, nombre d'appels et coût. Export CSV.
+  - **Ouvrir** : projet présent dans ce navigateur.
+  - **Restaurer** : récupère la sauvegarde du bucket (autre navigateur, cache vidé, projet supprimé localement).
+  - **Reconstituer** : pour un ancien run jamais sauvegardé, recrée le projet à partir des tables BigQuery (dernier lancement de chaque étape : catégories, mots-clés, domaines avec rank et trafic, backlinks, opportunités, journal). Les réglages non archivés (exclusions, seuils, mots-clés retirés à la main) reprennent leurs valeurs par défaut.
+- *Supprimer* un projet ne l'efface que de ce navigateur : sa sauvegarde et ses données BigQuery restent, il reste restaurable depuis l'historique.
+
+API : `GET /api/projects` (liste), `GET /api/projects?id=…[&source=bigquery]`, `PUT /api/projects?id=…` (JSON gzip).
+
 ## Pertinence netlinking (étape 3)
 
 Le trafic organique **total** estimé de chaque site (`bulk_traffic_estimation`) permet d'écarter les sites géants et les trop petits :
@@ -37,7 +50,7 @@ Score 0–100 : 50 % spécialisation, 35 % adéquation à la fourchette de trafi
 - **Next.js (App Router)**. Le navigateur n'appelle jamais DataForSEO directement : il passe par `/api/dfs`, qui ajoute les identifiants côté serveur et n'autorise que les endpoints de la chaîne (`lib/dataforseo.ts`).
 - Un appel = une tâche. Les boucles (lots de mots-clés, pagination, un appel par domaine) sont pilotées par le navigateur : chaque fonction Vercel reste courte.
 - Chaque appel est **archivé dans Google Cloud** : JSON brut dans le bucket, tables aplaties dans BigQuery (voir plus bas).
-- Les projets de la console sont gardés dans le navigateur (**IndexedDB**). Bouton *Exporter / Importer* pour sauvegarder ou transférer un projet (JSON). Chaque tableau s'exporte en CSV (séparateur `;`, compatible Excel FR).
+- Les projets de la console sont gardés dans le navigateur (**IndexedDB**) **et sauvegardés automatiquement dans le bucket** (voir *Sauvegarde et historique*). Bouton *Exporter / Importer* pour transférer un projet à la main (JSON). Chaque tableau s'exporte en CSV (séparateur `;`, compatible Excel FR).
 - **Pilotage des coûts** : solde du compte (`appendix/user_data`), coût cumulé et journal de chaque appel.
 - Toute la console (pages + API) est protégée par une **authentification Basic** (`proxy.ts`).
 
@@ -71,10 +84,16 @@ Le journal des appels de la console indique pour chaque appel si l'archivage a r
 
 1. Créer un compte de service dans le projet `test-barometre-juridique`.
 2. Lui donner :
-   - sur le bucket `baklink` : **Storage Object Creator** (`roles/storage.objectCreator`) ;
+   - sur le bucket `baklink` : **Storage Object User** (`roles/storage.objectUser`) : écrire les archives, et lire / lister / remplacer les sauvegardes de projets ;
    - sur le dataset `backlinks` : **BigQuery Data Editor** (`roles/bigquery.dataEditor`) ;
    - sur le projet : **BigQuery Job User** (`roles/bigquery.jobUser`).
 3. Créer une clé JSON et coller son contenu (brut ou en base64) dans la variable `GCP_SERVICE_ACCOUNT_KEY` sur Vercel.
+
+**Compte déjà configuré avec l'ancien rôle (Storage Object Creator)** : la sauvegarde des projets a besoin de lire et remplacer des objets. Dans Cloud Shell, relancer le script sans recréer de clé :
+
+```bash
+RIGHTS_ONLY=1 bash scripts/setup-gcp.sh
+```
 
 ### Exemples de requêtes
 

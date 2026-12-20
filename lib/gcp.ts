@@ -136,3 +136,125 @@ export async function waitForJobs(jobs: LoadJob[], timeoutMs = 10_000): Promise<
   }
   return jobs;
 }
+
+// ---------------------------------------------------------------------------
+// Sauvegarde des projets de la console (lecture / écriture d'objets, requêtes)
+
+/** Dépose un objet avec des métadonnées personnalisées (upload multipart). */
+export async function uploadObjectWithMeta(
+  name: string,
+  body: Buffer,
+  contentType: string,
+  metadata: Record<string, string>,
+): Promise<string> {
+  const { bucket } = gcpConfig;
+  const boundary = `obj${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+  const head = Buffer.from(
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+      JSON.stringify({ name, contentType, metadata }) +
+      `\r\n--${boundary}\r\nContent-Type: ${contentType}\r\n\r\n`,
+  );
+  const tail = Buffer.from(`\r\n--${boundary}--`);
+  await gfetch(`https://storage.googleapis.com/upload/storage/v1/b/${bucket}/o?uploadType=multipart`, {
+    method: "POST",
+    headers: { "Content-Type": `multipart/related; boundary=${boundary}` },
+    body: Buffer.concat([head, body, tail]),
+  });
+  return `gs://${bucket}/${name}`;
+}
+
+export interface StoredObject { name: string; size: number; updated: string; metadata: Record<string, string> }
+
+/** Liste les objets d'un préfixe (toutes les pages). */
+export async function listObjects(prefix: string): Promise<StoredObject[]> {
+  const { bucket } = gcpConfig;
+  const out: StoredObject[] = [];
+  let pageToken = "";
+  do {
+    const q = new URLSearchParams({ prefix, fields: "items(name,size,updated,metadata),nextPageToken", maxResults: "1000" });
+    if (pageToken) q.set("pageToken", pageToken);
+    const r = await gfetch(`https://storage.googleapis.com/storage/v1/b/${bucket}/o?${q}`, { method: "GET" });
+    for (const it of r.items ?? []) {
+      out.push({ name: it.name, size: Number(it.size ?? 0), updated: it.updated, metadata: it.metadata ?? {} });
+    }
+    pageToken = r.nextPageToken ?? "";
+  } while (pageToken);
+  return out;
+}
+
+/** Lit le contenu brut d'un objet (null s'il n'existe pas). */
+export async function downloadObject(name: string): Promise<Buffer | null> {
+  const { bucket } = gcpConfig;
+  const res = await fetch(
+    `https://storage.googleapis.com/storage/v1/b/${bucket}/o/${encodeURIComponent(name)}?alt=media`,
+    { headers: { Authorization: `Bearer ${await accessToken()}`, "Accept-Encoding": "identity" }, cache: "no-store" },
+  );
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    const j = await res.json().catch(() => ({}));
+    throw new Error(j.error?.message ?? `HTTP ${res.status} en lecture de ${name}`);
+  }
+  return Buffer.from(await res.arrayBuffer());
+}
+
+/** Requête BigQuery (SQL standard, paramètres nommés STRING) ; renvoie les lignes en objets. */
+export async function bqQuery(sql: string, params: Record<string, string> = {}): Promise<Record<string, any>[]> {
+  const { projectId, location } = gcpConfig;
+  let r = await gfetch(`https://bigquery.googleapis.com/bigquery/v2/projects/${projectId}/queries`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      query: sql,
+      useLegacySql: false,
+      location,
+      timeoutMs: 30_000,
+      maxResults: 100_000,
+      parameterMode: "NAMED",
+      queryParameters: Object.entries(params).map(([name, value]) => ({
+        name, parameterType: { type: "STRING" }, parameterValue: { value },
+      })),
+      labels: { source: "backlink-console" },
+    }),
+  });
+  const jobId = r.jobReference?.jobId;
+  const deadline = Date.now() + 50_000;
+  while (!r.jobComplete && Date.now() < deadline) {
+    r = await gfetch(
+      `https://bigquery.googleapis.com/bigquery/v2/projects/${projectId}/queries/${jobId}?location=${location}&timeoutMs=10000&maxResults=100000`,
+      { method: "GET" },
+    );
+  }
+  if (!r.jobComplete) throw new Error("Requête BigQuery trop longue.");
+  const fields: any[] = r.schema?.fields ?? [];
+  const rows: Record<string, any>[] = (r.rows ?? []).map((row: any) => decodeRow(fields, row));
+  // Pages suivantes
+  let pageToken: string | undefined = r.pageToken;
+  while (pageToken) {
+    const p = await gfetch(
+      `https://bigquery.googleapis.com/bigquery/v2/projects/${projectId}/queries/${jobId}?location=${location}&pageToken=${encodeURIComponent(pageToken)}&maxResults=100000`,
+      { method: "GET" },
+    );
+    for (const row of p.rows ?? []) rows.push(decodeRow(fields, row));
+    pageToken = p.pageToken;
+  }
+  return rows;
+}
+
+function decodeValue(field: any, v: any): any {
+  if (v === null || v === undefined) return null;
+  if (field.mode === "REPEATED") return (v as any[]).map((x) => decodeValue({ ...field, mode: "NULLABLE" }, x.v));
+  switch (field.type) {
+    case "INTEGER": case "INT64": case "FLOAT": case "FLOAT64": case "NUMERIC": return Number(v);
+    case "BOOLEAN": case "BOOL": return v === "true";
+    case "TIMESTAMP": return new Date(Number(v) * 1000).toISOString();
+    case "JSON": try { return JSON.parse(v); } catch { return v; }
+    case "RECORD": case "STRUCT": return decodeRow(field.fields ?? [], v);
+    default: return v;
+  }
+}
+
+function decodeRow(fields: any[], row: any): Record<string, any> {
+  const o: Record<string, any> = {};
+  fields.forEach((f, i) => { o[f.name] = decodeValue(f, row.f[i]?.v); });
+  return o;
+}
