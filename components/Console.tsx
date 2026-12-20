@@ -48,6 +48,9 @@ function Shell() {
   const { state, update, busy, ready, cloud, remote, projects } = useStore();
   const [step, setStep] = useState(0);
   const [view, setView] = useState<"steps" | "history" | "crm">("steps");
+  const [stepsOpen, setStepsOpen] = useState(true);
+  useEffect(() => { if (localStorage.getItem("nav:steps-open") === "0") setStepsOpen(false); }, []);
+  const toggleSteps = (open: boolean) => { setStepsOpen(open); localStorage.setItem("nav:steps-open", open ? "1" : "0"); };
   const { crm, ready: crmReady } = useCrm();
   const crmTodo = crmReady ? (() => { const s = crmStats(crm); return s.overdue + s.dueToday; })() : 0;
   const [status, setStatus] = useState<Status | null>(null);
@@ -86,13 +89,31 @@ function Shell() {
         </div>
 
         <nav className="steps">
-          {STEPS.map((s, i) => (
-            <button key={s.title} className={`step-link ${view === "steps" && i === step ? "on" : ""}`} onClick={() => { setStep(i); setView("steps"); }}>
-              <span className="step-num">{i}</span>
-              <span className="step-title">{s.title}</span>
-              <span className="step-count">{counts[i] ? fmt.int(counts[i]) : ""}</span>
-            </button>
-          ))}
+          <button
+            className={`step-link group-link ${view === "steps" ? "active" : ""}`}
+            aria-expanded={stepsOpen}
+            onClick={() => {
+              // Depuis une autre vue : ouvre la collecte ; déjà dessus : replie / déplie les étapes.
+              if (view !== "steps") { setView("steps"); toggleSteps(true); } else toggleSteps(!stepsOpen);
+            }}
+          >
+            <span className="step-num">⌕</span>
+            <span className="step-title">Collecte</span>
+            <span className="step-count">
+              {!stepsOpen && view === "steps" ? `${step} · ${STEPS[step].title}` : ""} <span className={`chevron ${stepsOpen ? "open" : ""}`}>›</span>
+            </span>
+          </button>
+          {stepsOpen && (
+            <div className="sub-steps">
+              {STEPS.map((s, i) => (
+                <button key={s.title} className={`step-link sub ${view === "steps" && i === step ? "on" : ""}`} onClick={() => { setStep(i); setView("steps"); }}>
+                  <span className="step-num">{i}</span>
+                  <span className="step-title">{s.title}</span>
+                  <span className="step-count">{counts[i] ? fmt.int(counts[i]) : ""}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <button className={`step-link crm-link ${view === "crm" ? "on" : ""}`} onClick={() => { setView("crm"); window.scrollTo(0, 0); }}>
             <span className="step-num">✉</span>
             <span className="step-title">CRM</span>
