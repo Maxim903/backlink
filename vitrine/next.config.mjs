@@ -2,8 +2,15 @@
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  // Réduit le JavaScript des bibliothèques 3D et d'animation : seuls les modules utilisés sont gardés.
+  // Smaller JavaScript for the 3D and animation libraries: only the modules in use are kept.
   experimental: { optimizePackageImports: ["@react-three/drei", "@react-three/postprocessing", "gsap"] },
+  // Former French URLs, kept working for links and search engines.
+  async redirects() {
+    return [
+      { source: "/mentions-legales", destination: "/legal", permanent: true },
+      { source: "/confidentialite", destination: "/privacy", permanent: true },
+    ];
+  },
   async headers() {
     return [{
       source: "/:path*",

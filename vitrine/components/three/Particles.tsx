@@ -39,7 +39,7 @@ const fragment = /* glsl */ `
     // Point rond au bord adouci.
     float d = length(gl_PointCoord - 0.5);
     float a = smoothstep(0.5, 0.0, d);
-    gl_FragColor = vec4(uColor * 1.8, a * vAlpha * uOpacity);
+    gl_FragColor = vec4(uColor, a * vAlpha * uOpacity);
   }
 `;
 
@@ -79,7 +79,7 @@ export default function Particles({ nodes, edges, perEdge = 2, color = "#3DE0FF"
 
   const uniforms = useMemo(() => ({
     uTime: { value: 0 },
-    uSize: { value: 5.5 },
+    uSize: { value: 5 },
     uPixelRatio: { value: dpr },
     uColor: { value: new THREE.Color(color) },
     uOpacity: { value: 1 },
@@ -98,7 +98,7 @@ export default function Particles({ nodes, edges, perEdge = 2, color = "#3DE0FF"
         uniforms={uniforms}
         transparent
         depthWrite={false}
-        blending={THREE.AdditiveBlending}
+        blending={THREE.NormalBlending}
       />
     </points>
   );

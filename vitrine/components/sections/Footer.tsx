@@ -4,22 +4,22 @@ import { site } from "@/data/site";
 
 export default function Footer() {
   return (
-    <footer className="border-t border-line bg-night-deep">
+    <footer className="on-dark border-t border-white/10 bg-navy">
       <div className="mx-auto flex max-w-7xl flex-col gap-8 px-6 py-12 md:flex-row md:items-start md:justify-between md:px-10">
         <div className="max-w-sm">
-          <p className="flex items-center gap-2.5 text-ink"><Logo className="h-5 w-9" /><span className="font-display text-xl">{site.name}</span></p>
-          <p className="mt-3 text-sm leading-relaxed text-muted">{site.promise}</p>
+          <p className="flex items-center gap-2.5 text-white"><Logo dark className="h-5 w-9" /><span className="font-display text-xl">{site.name}</span></p>
+          <p className="mt-3 text-sm leading-relaxed text-navy-muted">{site.promise}</p>
         </div>
-        <nav aria-label="Pied de page" className="grid grid-cols-2 gap-x-12 gap-y-3 text-sm">
-          <a className="text-muted hover:text-ink" href="/#fonctionnement">Fonctionnement</a>
-          <a className="text-muted hover:text-ink" href="/#catalogue">Catalogue</a>
-          <a className="text-muted hover:text-ink" href="/#editeurs">Éditeurs</a>
-          <a className="text-muted hover:text-ink" href="/#transparence">Transparence</a>
-          <Link className="text-muted hover:text-ink" href="/mentions-legales">Mentions légales</Link>
-          <Link className="text-muted hover:text-ink" href="/confidentialite">Confidentialité</Link>
+        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-12 gap-y-3 text-sm">
+          <a className="text-navy-muted hover:text-white" href="/#how-it-works">How it works</a>
+          <a className="text-navy-muted hover:text-white" href="/#catalog">Catalog</a>
+          <a className="text-navy-muted hover:text-white" href="/#publishers">Publishers</a>
+          <a className="text-navy-muted hover:text-white" href="/#transparency">Transparency</a>
+          <Link className="text-navy-muted hover:text-white" href="/legal">Legal notice</Link>
+          <Link className="text-navy-muted hover:text-white" href="/privacy">Privacy policy</Link>
         </nav>
       </div>
-      <p className="mx-auto max-w-7xl px-6 pb-10 text-sm text-muted md:px-10">© {new Date().getFullYear()} {site.name}. <a className="hover:text-ink" href={`mailto:${site.email}`}>{site.email}</a></p>
+      <p className="mx-auto max-w-7xl px-6 pb-10 text-sm text-navy-muted md:px-10">© {new Date().getFullYear()} {site.name}. <a className="hover:text-white" href={`mailto:${site.email}`}>{site.email}</a></p>
     </footer>
   );
 }

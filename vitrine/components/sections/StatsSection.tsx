@@ -1,10 +1,10 @@
 import CountUp from "../CountUp";
 import { stats } from "@/data/site";
 
-// Chiffres clés : une bande continue, chaque chiffre suivi de sa phrase.
+// Key figures: one continuous band, each figure followed by its sentence.
 export default function StatsSection() {
   return (
-    <section aria-label="Chiffres clés" className="border-y border-line bg-night-deep">
+    <section aria-label="Key figures" className="border-y border-line bg-surface">
       <div className="mx-auto max-w-7xl px-6 py-14 md:px-10">
         <dl className="grid gap-y-10 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-line">
           {stats.items.map((s) => (
@@ -16,7 +16,7 @@ export default function StatsSection() {
             </div>
           ))}
         </dl>
-        {stats.demo && <p className="mt-8 text-sm text-muted">Chiffres d&apos;exemple, remplacés par nos chiffres réels au lancement.</p>}
+        {stats.demo && <p className="mt-8 text-sm text-muted">Sample figures, to be replaced with our real figures at launch.</p>}
       </div>
     </section>
   );
