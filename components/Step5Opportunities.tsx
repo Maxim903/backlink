@@ -6,6 +6,7 @@ import { DataTable, ErrorBox, Field, Progress, StepHeader } from "./ui";
 import { fmt, normalizeDomain, parseList } from "@/lib/client";
 import { byTarget, bySource, linkingDomains, pairKey, pairsFromIntersection, pairsFromLocal, peersOf, sortPairs, type Pair, type PairMethod } from "@/lib/pairs";
 import { useTrafficEstimator } from "./useTraffic";
+import { FORMAT_LABEL, FORMAT_OFFER, sourceFormats, type LinkFormat } from "@/lib/linkFormat";
 
 /** Limite de l'API domain_intersection : 20 domaines par appel. */
 const MAX_PEERS = 20;
@@ -139,6 +140,8 @@ export default function Step5Opportunities() {
   );
 
   const sourceRows = useMemo(() => bySource(shown), [shown]);
+  const formats = useMemo(() => sourceFormats(state.backlinks), [state.backlinks]);
+  const formatCoverage = sourceRows.filter((r) => formats.has(r.source)).length;
   const targetRows = useMemo(
     () =>
       byTarget(shown, state.pairs, state.pairRuns, (d) => {
@@ -285,6 +288,13 @@ export default function Step5Opportunities() {
               fait des liens vers de nombreux sites de la niche : elle accepte probablement les articles sponsorisés ou partenariats.
               Calculé sur les couples affichés (filtres ci-dessus appliqués).
             </p>
+            <p className="muted small">
+              <b>Format probable</b> : déduit des liens que la source fait déjà vers la niche (adresse de la page, ancre, texte
+              autour), d&apos;après les backlinks récupérés à l&apos;étape 4. Survolez le format pour le détail et l&apos;offre à proposer.
+              Format connu pour <b>{formatCoverage}/{sourceRows.length}</b> sources
+              {formatCoverage < sourceRows.length && " : pour les autres, récupérez à l'étape 4 les backlinks des sites de la niche liés (colonne « Lesquels » des couples)"}.
+              Heuristique : à confirmer en ouvrant les exemples.
+            </p>
             <DataTable
               rows={sourceRows}
               rowKey={(r) => r.source}
@@ -292,6 +302,35 @@ export default function Step5Opportunities() {
               exportName={`sources-${state.niche || "niche"}`}
               columns={[
                 { key: "source", label: "Source", render: (r) => <a href={`https://${r.source}`} target="_blank" rel="noreferrer noopener">{r.source}</a> },
+                {
+                  key: "format", label: "Format probable",
+                  value: (r) => { const f = formats.get(r.source); return f ? FORMAT_LABEL[f.format] : ""; },
+                  render: (r) => {
+                    const f = formats.get(r.source);
+                    if (!f) return <span className="muted" title="Aucun backlink de cette source dans les données de l'étape 4">–</span>;
+                    const detail = (Object.entries(f.counts) as [LinkFormat, number][])
+                      .sort((a, b) => b[1] - a[1])
+                      .map(([k, n]) => `${FORMAT_LABEL[k]} : ${n}`).join("\n");
+                    return (
+                      <span className={`badge fmt-${f.format}`} title={`${FORMAT_OFFER[f.format]}\n\n${detail}\n\n${f.examples.join("\n")}`}>
+                        {FORMAT_LABEL[f.format]}
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: "dofollow", label: "Dofollow", numeric: true,
+                  value: (r) => { const d = formats.get(r.source)?.dofollowShare; return d == null ? null : Math.round(d * 100); },
+                  render: (r) => { const d = formats.get(r.source)?.dofollowShare; return d == null ? "–" : `${Math.round(d * 100)} %`; },
+                },
+                { key: "observed", label: "Liens observés", numeric: true, value: (r) => formats.get(r.source)?.links ?? null, render: (r) => fmt.int(formats.get(r.source)?.links) },
+                {
+                  key: "example", label: "Exemple", value: (r) => formats.get(r.source)?.examples[0] ?? "",
+                  render: (r) => {
+                    const u = formats.get(r.source)?.examples[0];
+                    return u ? <a href={u} target="_blank" rel="noreferrer noopener" title={u}>voir la page</a> : "–";
+                  },
+                },
                 { key: "targetsCount", label: "Cibles possibles", numeric: true },
                 { key: "targets", label: "Lesquelles", value: (r) => r.targets.join(", ") },
                 { key: "peersCount", label: "Sites de la niche liés", numeric: true },

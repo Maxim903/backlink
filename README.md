@@ -30,7 +30,7 @@ Pour chaque **domaine cible**, on cherche les **domaines sources** qui font des 
 - Tableau : cible, source, nombre de pairs liés et lesquels, rank, liens vers les pairs, spam score, trafic de la source (bouton *Estimer le trafic des sources*) et taille par rapport à la fourchette de l'étape 3. Filtres par cible, pairs liés minimum, spam maximum, fourchette de trafic ; export CSV.
 - **Trois vues** (sans appel supplémentaire, filtres appliqués) :
   - *Couples* : une ligne par couple cible ← source ;
-  - *Sources* (vendeurs à recruter) : une ligne par source, avec le nombre de cibles pour lesquelles elle est une opportunité, les sites de la niche qu'elle lie, rank, spam, trafic ;
+  - *Sources* (vendeurs à recruter) : une ligne par source, avec le nombre de cibles pour lesquelles elle est une opportunité, les sites de la niche qu'elle lie, rank, spam, trafic, et le **format probable** de ses liens (article sponsorisé, lien dans un article, annuaire, sitewide, forum), la part de liens dofollow et un exemple de page. Le format est déduit des backlinks récupérés à l'étape 4 (adresse de la page, ancre, texte autour : `lib/linkFormat.ts`) ; c'est une heuristique à confirmer en ouvrant l'exemple ;
   - *Cibles* (acheteurs à démarcher) : une ligne par cible, avec le nombre de couples, les couples forts (source liée à 3 pairs ou plus), les meilleures sources, et ses domaines référents comparés à la moyenne de ses pairs (résumé de l'étape 4).
 - Recalculer une cible remplace ses couples. Les couples font partie du projet (sauvegarde cloud) et sont retrouvés par *Reconstituer* depuis BigQuery (méthode A).
 
