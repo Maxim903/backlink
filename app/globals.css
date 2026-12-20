@@ -274,3 +274,21 @@ details.template summary { cursor: pointer; }
 .sub-steps { display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px 14px; padding-left: 8px; border-left: 1px solid #2c3346; }
 .step-link.sub { padding: 6px 10px; font-size: 13px; }
 .step-link.sub .step-num { width: 20px; height: 20px; font-size: 10px; }
+
+/* Agent IA */
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+@media (max-width: 1100px) { .grid-3 { grid-template-columns: 1fr; } }
+.insights .stats { margin: 4px 0 8px; }
+.analysis { border-left: 3px solid var(--accent); padding: 4px 0 4px 12px; margin: 8px 0 4px; }
+.analysis p { margin: 6px 0; }
+.analysis ul { margin: 4px 0; padding-left: 18px; }
+.ai-writer { border: 1px dashed var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+.ai-result { margin-top: 8px; }
+.ai-result .radio { display: flex; gap: 8px; align-items: center; padding: 2px 0; cursor: pointer; }
+.ai-result p { margin: 6px 0; }
+.score { font-weight: 600; }
+.score.s-hi { color: #15803d; }
+.score.s-mid { color: #b45309; }
+.score.s-lo { color: #b91c1c; }
+.on-row td { font-weight: 600; }
+.mr { margin-right: 14px; }

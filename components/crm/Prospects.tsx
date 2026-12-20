@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useCrm } from "./CrmProvider";
 import { DataTable, ErrorBox, Field } from "../ui";
 import { fmt, normalizeDomain } from "@/lib/client";
+import { AiWriter, ProspectInsights, type AiDraft } from "./Agent";
 import {
   ACTIVITY_LABEL, KIND_LABEL, OFFER_LABEL, ORDER_LABEL, STAGES, STAGE_LABEL, addDays, isOpen, renderTemplate,
   stageAfterEmail, today, uid, upsertProspects,
@@ -121,6 +122,7 @@ export function ProspectList({ onOpen }: { onOpen: (id: string) => void }) {
           { key: "related", label: "Lié à", value: (p) => (p.related ?? []).join(", "), render: (p) => <span className="small">{(p.related ?? []).slice(0, 3).join(", ")}{(p.related?.length ?? 0) > 3 ? ` +${p.related!.length - 3}` : ""}</span> },
           { key: "format", label: "Format", value: (p) => p.format ?? "" },
           { key: "rank", label: "Rank", numeric: true },
+          { key: "score", label: "Score IA", numeric: true, value: (p) => p.analysis?.result.score ?? null, render: (p) => p.analysis ? <span title={p.analysis.result.synthese}>{p.analysis.result.score}</span> : "–" },
           { key: "niche", label: "Niche" },
         ]}
         empty="Aucun prospect. Ajoutez-en depuis l'étape Couples (vues Sources et Cibles) ou avec « Ajouter un prospect »."
@@ -223,6 +225,8 @@ export function ProspectDetail({ id, onClose, onNewOrder }: { id: string; onClos
         {p.contactUrl && <> · <a href={p.contactUrl} target="_blank" rel="noreferrer noopener">page contact</a></>}
       </div>
 
+      <ProspectInsights p={p} />
+
       <div className="tabs mt">
         <button className={tab === "email" ? "on" : ""} onClick={() => setTab("email")}>Écrire un email</button>
         <button className={tab === "log" ? "on" : ""} onClick={() => setTab("log")}>Noter une action</button>
@@ -283,9 +287,19 @@ function Composer({ prospect: p, configured, from }: { prospect: Prospect; confi
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
+  /** Origine du texte envoyé : modèle d'email ou agent IA (pour les statistiques de réponse). */
+  const [origin, setOrigin] = useState<{ templateId?: string; ai?: Activity["ai"]; followUpDays?: number }>({ templateId: defaultTpl?.id });
+
+  const fromAi = (d: AiDraft) => {
+    setSubject(renderTemplate(d.subject, p, crm.settings));
+    setBody(renderTemplate(d.body, p, crm.settings));
+    setTplId("");
+    setOrigin({ ai: { skill: d.skill, model: d.model, approach: d.approach }, followUpDays: d.followUpDays });
+  };
 
   const apply = (id: string) => {
     setTplId(id);
+    setOrigin({ templateId: id });
     const t = crm.templates.find((x) => x.id === id);
     if (t) { setSubject(renderTemplate(t.subject, p, crm.settings)); setBody(renderTemplate(t.body, p, crm.settings)); }
   };
@@ -295,7 +309,8 @@ function Composer({ prospect: p, configured, from }: { prospect: Prospect; confi
   const record = (status: "ok" | "erreur", err?: string) =>
     mutate((d) => {
       const now = new Date().toISOString();
-      const act: Activity = { id: uid("a"), prospectId: p.id, at: now, type: "email", subject, body: fullText, to, status, error: err };
+      const act: Activity = { id: uid("a"), prospectId: p.id, at: now, type: "email", subject, body: fullText, to, status, error: err, templateId: origin.templateId, ai: origin.ai };
+      const followUp = origin.followUpDays ?? d.settings.followUpDays;
       if (status === "erreur") return { ...d, activities: [...d.activities, act] };
       return {
         ...d,
@@ -307,8 +322,8 @@ function Composer({ prospect: p, configured, from }: { prospect: Prospect; confi
                 email: x.email || to,
                 stage: stageAfterEmail(x.stage),
                 lastContactAt: now,
-                nextActionAt: addDays(now, d.settings.followUpDays),
-                nextActionNote: "Relancer",
+                nextActionAt: followUp > 0 ? addDays(now, followUp) : undefined,
+                nextActionNote: followUp > 0 ? "Relancer" : undefined,
                 updatedAt: now,
               }
             : x,
@@ -323,7 +338,8 @@ function Composer({ prospect: p, configured, from }: { prospect: Prospect; confi
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error ?? `HTTP ${res.status}`);
       record("ok");
-      setSent(`Email envoyé à ${to}. Relance prévue dans ${crm.settings.followUpDays} jours.`);
+      const fu = origin.followUpDays ?? crm.settings.followUpDays;
+      setSent(`Email envoyé à ${to}.${fu > 0 ? ` Relance prévue dans ${fu} jours.` : ""}`);
     } catch (e) {
       record("erreur", (e as Error).message);
       setError((e as Error).message);
@@ -338,9 +354,11 @@ function Composer({ prospect: p, configured, from }: { prospect: Prospect; confi
   return (
     <div className="composer">
       {blocked && <ErrorBox error="Ce prospect a demandé à ne plus être contacté : envoi bloqué." />}
+      {!blocked && <AiWriter p={p} onDraft={fromAi} />}
       <div className="form-grid">
         <Field label="Modèle">
           <select value={tplId} onChange={(e) => apply(e.target.value)}>
+            {!tplId && <option value="">{origin.ai ? "Texte rédigé par l'agent IA" : "—"}</option>}
             {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
         </Field>

@@ -90,17 +90,17 @@ function Shell() {
 
         <nav className="steps">
           <button
-            className={`step-link group-link ${view === "steps" ? "active" : ""}`}
+            className={`step-link group-link ${view !== "crm" ? "active" : ""}`}
             aria-expanded={stepsOpen}
             onClick={() => {
               // Depuis une autre vue : ouvre la collecte ; déjà dessus : replie / déplie les étapes.
-              if (view !== "steps") { setView("steps"); toggleSteps(true); } else toggleSteps(!stepsOpen);
+              if (view === "crm") { setView("steps"); toggleSteps(true); } else toggleSteps(!stepsOpen);
             }}
           >
             <span className="step-num">⌕</span>
             <span className="step-title">Collecte</span>
             <span className="step-count">
-              {!stepsOpen && view === "steps" ? `${step} · ${STEPS[step].title}` : ""} <span className={`chevron ${stepsOpen ? "open" : ""}`}>›</span>
+              {!stepsOpen && view === "steps" ? `${step} · ${STEPS[step].title}` : !stepsOpen && view === "history" ? "Historique" : ""} <span className={`chevron ${stepsOpen ? "open" : ""}`}>›</span>
             </span>
           </button>
           {stepsOpen && (
@@ -112,6 +112,11 @@ function Shell() {
                   <span className="step-count">{counts[i] ? fmt.int(counts[i]) : ""}</span>
                 </button>
               ))}
+              <button className={`step-link sub ${view === "history" ? "on" : ""}`} onClick={() => setView("history")}>
+                <span className="step-num">⟲</span>
+                <span className="step-title">Historique</span>
+                <span className="step-count">{remote ? fmt.int(new Set([...projects.map((p) => p.id), ...remote.saved.map((p) => p.id), ...remote.runs.map((r) => r.id)]).size) : ""}</span>
+              </button>
             </div>
           )}
           <button className={`step-link crm-link ${view === "crm" ? "on" : ""}`} onClick={() => { setView("crm"); window.scrollTo(0, 0); }}>
@@ -120,11 +125,6 @@ function Shell() {
             <span className={`step-count${crmTodo ? " todo-count" : ""}`} title={crmTodo ? "Relances à faire" : "Prospects"}>
               {crmTodo ? fmt.int(crmTodo) : crmReady && crm.prospects.length ? fmt.int(crm.prospects.length) : ""}
             </span>
-          </button>
-          <button className={`step-link ${view === "history" ? "on" : ""}`} onClick={() => setView("history")}>
-            <span className="step-num">⟲</span>
-            <span className="step-title">Historique</span>
-            <span className="step-count">{remote ? fmt.int(new Set([...projects.map((p) => p.id), ...remote.saved.map((p) => p.id), ...remote.runs.map((r) => r.id)]).size) : ""}</span>
           </button>
         </nav>
 

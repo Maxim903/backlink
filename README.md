@@ -65,6 +65,32 @@ Sans ces variables, la console reste utilisable : *Copier* le message, l'envoyer
 
 Chaque email porte la mention de désinscription (réglable) et un en-tête `List-Unsubscribe`. Prospection B2B : n'écrire qu'à des adresses professionnelles, en rapport avec l'activité du site, et passer en *Ne plus contacter* toute personne qui le demande.
 
+## Agent IA : arguments commerciaux et rédaction des emails
+
+Dans la fiche d'un prospect (CRM → Prospects), l'agent IA (API Google Gemini ou DeepSeek, au choix) :
+- **Analyser le prospect** : argumentaire construit sur ses données (profil, angle, 3 à 5 arguments avec leur preuve chiffrée,
+  accroches, objections probables, offre recommandée, score de 0 à 100, données manquantes). Gardé sur la fiche et réutilisé
+  par les emails.
+- **Rédiger** un premier contact, une relance (nouvel angle à chaque fois) ou une réponse au prospect, avec **3 objets** à tester.
+  Le skill est choisi d'après l'historique (réponse reçue → réponse, déjà écrit → relance).
+
+**Un seul agent, un skill par tâche** (plutôt qu'un système multi-agents) : chaque appel = règles communes
+(`ai/skills/_commun.md`) + le fichier du skill (`analyse.md`, `premier-contact.md`, `relance.md`, `reponse.md`) + le
+**dossier de données** du prospect préparé par la console (métriques du site, concurrents, mots-clés de la niche, couples,
+domaines référents face aux concurrents, format des liens, historique des échanges, tarifs et commandes), avec une réponse
+au format JSON imposé. Les skills sont de simples fichiers Markdown : modifiez-les pour changer le style ou la méthode.
+
+Modèle et effort de réflexion : CRM → Modèles et réglages (Gemini 3.1 Pro par défaut, Gemini 3 Flash, Gemini 2.5 Flash, DeepSeek V4 Pro, DeepSeek V4 Flash ; « lister les modèles disponibles » interroge l'API avec votre clé, et un identifiant plus récent peut être saisi à la main). Chaque
+email envoyé garde son origine (skill, modèle, approche de l'objet) : le tableau de bord affiche le **taux de réponse** par
+origine, par modèle et par approche. Le taux d'ouverture n'est pas mesuré (pixel espion : consentement CNIL, délivrabilité).
+
+Configuration (une clé suffit, les deux permettent de comparer) :
+- `GEMINI_API_KEY` : clé créée sur aistudio.google.com (Get API key), sur un projet avec facturation activée (en version gratuite,
+  Google peut utiliser les contenus pour améliorer ses produits) ;
+- `DEEPSEEK_API_KEY` : clé créée sur platform.deepseek.com, compte crédité. Les données sont traitées en Chine (transfert hors UE).
+
+Puis redéployer.
+
 ## Sauvegarde et historique
 
 Rien de ce qui a été lancé n'est perdu, même si le cache du navigateur est vidé ou si la console est ouverte ailleurs :
@@ -176,6 +202,7 @@ GROUP BY 1, 2, 3 ORDER BY cout_usd DESC;
 | `BQ_LOCATION` | Défaut : `europe-west9` |
 | `ARCHIVE_ENABLED` | `false` pour couper l'archivage sans retirer la clé |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_REPLY_TO` | Envoi des emails du CRM (voir *CRM*) |
+| `GEMINI_API_KEY`, `DEEPSEEK_API_KEY` | Agent IA du CRM : arguments commerciaux et rédaction des emails (voir *Agent IA*) |
 
 ## Déploiement sur Vercel
 

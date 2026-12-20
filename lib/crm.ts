@@ -2,6 +2,8 @@
 // historique des actions, relances, offres des sources, commandes, modèles d'email.
 // Un seul document pour toute l'activité (tous projets confondus), sauvegardé dans le bucket.
 
+import type { AiEffort, AnalysisResult, SkillId } from "./ai/models";
+
 export type ProspectKind = "source" | "cible";
 
 export type Stage =
@@ -50,6 +52,8 @@ export interface Prospect {
   lastContactAt?: string;
   nextActionAt?: string;
   nextActionNote?: string;
+  /** Dernière analyse de l'agent IA (arguments commerciaux). */
+  analysis?: { at: string; model: string; costUsd?: number | null; result: AnalysisResult };
 }
 
 export type ActivityType = "email" | "appel" | "reponse" | "note" | "etape" | "commande";
@@ -74,6 +78,9 @@ export interface Activity {
   status?: "ok" | "erreur";
   error?: string;
   to?: string;
+  /** Email : origine du texte, pour mesurer les réponses par modèle, skill et objet. */
+  templateId?: string;
+  ai?: { skill: SkillId; model: string; approach?: string };
 }
 
 export type OfferType = "article" | "insertion" | "annuaire" | "autre";
@@ -144,6 +151,9 @@ export interface CrmSettings {
   /** Mention de désinscription ajoutée en bas de chaque email. */
   optOut: string;
   followUpDays: number;
+  /** « fournisseur:identifiant », ex. gemini:gemini-3.1-pro-preview. */
+  aiModel?: string;
+  aiEffort?: AiEffort;
 }
 
 export interface CrmData {
@@ -154,6 +164,8 @@ export interface CrmData {
   orders: Order[];
   templates: Template[];
   settings: CrmSettings;
+  /** Dépense cumulée de l'agent IA. */
+  aiUsage?: { calls: number; costUsd: number };
   updatedAt: string;
 }
 
@@ -344,4 +356,89 @@ export function upsertProspects(d: CrmData, incoming: Omit<Prospect, "id" | "sta
     }
   }
   return { data: { ...d, prospects, updatedAt: now }, added, updated };
+}
+
+// ---------------------------------------------------------------------------
+// Métriques par prospect et performance des emails
+
+const sentEmails = (acts: Activity[]) => acts.filter((a) => a.type === "email" && a.status !== "erreur");
+
+export interface ProspectMetrics {
+  emails: number;
+  relances: number;
+  replies: number;
+  firstContactAt?: string;
+  lastEmailAt?: string;
+  lastReplyAt?: string;
+  daysSinceContact: number | null;
+  /** Délai de la première réponse après le premier email, en jours. */
+  replyDelayDays: number | null;
+  waitingReply: boolean;
+  orders: number;
+  revenue: number;
+  margin: number;
+}
+
+export function prospectMetrics(d: CrmData, p: Prospect, now = Date.now()): ProspectMetrics {
+  const acts = d.activities.filter((a) => a.prospectId === p.id).sort((a, b) => a.at.localeCompare(b.at));
+  const emails = sentEmails(acts);
+  const replies = acts.filter((a) => a.type === "reponse");
+  const firstReply = emails[0] ? replies.find((r) => r.at > emails[0].at) : undefined;
+  const lastTouch = [...emails, ...acts.filter((a) => a.type === "appel")].map((a) => a.at).sort().pop() ?? p.lastContactAt;
+  const orders = d.orders.filter((o) => (p.kind === "source" ? o.sourceDomain : o.targetDomain) === p.domain && o.status !== "annule");
+  const realized = orders.filter((o) => REALIZED.includes(o.status));
+  const lastEmail = emails[emails.length - 1];
+  return {
+    emails: emails.length,
+    relances: Math.max(0, emails.length - 1),
+    replies: replies.length,
+    firstContactAt: emails[0]?.at,
+    lastEmailAt: lastEmail?.at,
+    lastReplyAt: replies[replies.length - 1]?.at,
+    daysSinceContact: lastTouch ? Math.floor((now - Date.parse(lastTouch)) / 86_400_000) : null,
+    replyDelayDays: firstReply ? Math.round((Date.parse(firstReply.at) - Date.parse(emails[0].at)) / 86_400_000) : null,
+    waitingReply: Boolean(lastEmail) && !replies.some((r) => r.at > lastEmail.at),
+    orders: orders.length,
+    revenue: realized.reduce((s, o) => s + o.sellPrice, 0),
+    margin: realized.reduce((s, o) => s + margin(o), 0),
+  };
+}
+
+/** Un email est « répondu » si une réponse du prospect arrive après lui et avant l'email suivant. */
+export function repliedEmailIds(d: CrmData): Set<string> {
+  const out = new Set<string>();
+  const byProspect = new Map<string, Activity[]>();
+  for (const a of d.activities) {
+    if ((a.type === "email" && a.status !== "erreur") || a.type === "reponse") {
+      const l = byProspect.get(a.prospectId) ?? [];
+      l.push(a);
+      byProspect.set(a.prospectId, l);
+    }
+  }
+  for (const list of byProspect.values()) {
+    list.sort((a, b) => a.at.localeCompare(b.at));
+    let last: Activity | null = null;
+    for (const a of list) {
+      if (a.type === "email") last = a;
+      else if (last) { out.add(last.id); last = null; }
+    }
+  }
+  return out;
+}
+
+export interface PerfRow { key: string; label: string; sent: number; replied: number; rate: number | null }
+
+/** Taux de réponse des emails envoyés, regroupés par origine (modèle d'email ou skill + modèle IA) et par approche d'objet. */
+export function emailPerformance(d: CrmData, labelOf: (a: Activity) => { key: string; label: string }): PerfRow[] {
+  const replied = repliedEmailIds(d);
+  const m = new Map<string, PerfRow>();
+  for (const a of sentEmails(d.activities)) {
+    const { key, label } = labelOf(a);
+    const r = m.get(key) ?? { key, label, sent: 0, replied: 0, rate: null };
+    r.sent++;
+    if (replied.has(a.id)) r.replied++;
+    r.rate = r.replied / r.sent;
+    m.set(key, r);
+  }
+  return [...m.values()].sort((a, b) => b.sent - a.sent);
 }
