@@ -227,3 +227,10 @@ tr.error-row td { color: var(--danger); }
 .steps-done span.on { background: #e3f5ea; color: #19804a; opacity: 1; font-weight: 600; }
 tr.current-row td { background: rgba(25, 128, 74, .06); }
 .card.notice { border-left: 3px solid #e0a100; }
+
+/* Format probable des sources */
+.badge.fmt-sponsorise { background: #e3f5ea; color: #19804a; }
+.badge.fmt-article { background: #e8efff; color: #1846c4; }
+.badge.fmt-annuaire { background: #fff4dc; color: #8a5a00; }
+.badge.fmt-sitewide { background: var(--danger-soft); color: var(--danger); }
+.badge.fmt-forum { background: #eef0f3; color: #687080; }
