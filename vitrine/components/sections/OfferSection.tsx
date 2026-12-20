@@ -19,7 +19,7 @@ export default function OfferSection() {
               <li key={n} className="rounded-full border border-line bg-surface px-3.5 py-1.5 text-sm text-ink">{n}</li>
             ))}
           </ul>
-          <p className="mt-3 text-sm text-muted">Another niche? Ask us: the list grows with every campaign.</p>
+          <p className="mt-3 text-sm text-muted">The main categories of Google&apos;s content taxonomy. Each one covers many sub-niches: ask us about yours.</p>
         </div>
 
         <div>
