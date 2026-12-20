@@ -15,7 +15,7 @@ export default function SmoothScroll() {
       ]);
       if (cancelled) return;
       gsap.registerPlugin(ScrollTrigger);
-      // Ancres (#catalogue…) gérées par Lenis ; le focus clavier reste celui du navigateur.
+      // Ancres (#offer…) gérées par Lenis ; le focus clavier reste celui du navigateur.
       const lenis = new Lenis({ anchors: true, lerp: 0.12 });
       lenis.on("scroll", ScrollTrigger.update);
       const tick = (t: number) => lenis.raf(t * 1000);

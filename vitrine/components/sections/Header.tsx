@@ -4,7 +4,7 @@ import { hero, site } from "@/data/site";
 
 const NAV = [
   { href: "/#how-it-works", label: "How it works" },
-  { href: "/#catalog", label: "Catalog" },
+  { href: "/#offer", label: "What we place" },
   { href: "/#publishers", label: "Publishers" },
   { href: "/#faq", label: "FAQ" },
 ];
