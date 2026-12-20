@@ -43,9 +43,9 @@ else
   sleep 10   # laisse le temps au compte d'être visible par IAM
 fi
 
-step "Droit d'écriture dans le bucket (Storage Object Creator)"
+step "Droit de lecture/écriture dans le bucket (Storage Object User : archives + sauvegarde des projets)"
 gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" \
-  --member="serviceAccount:$SA" --role="roles/storage.objectCreator" >/dev/null || fail "droit sur le bucket"
+  --member="serviceAccount:$SA" --role="roles/storage.objectUser" >/dev/null || fail "droit sur le bucket"
 
 step "Droit d'écriture dans le dataset (BigQuery Data Editor)"
 bq query --project_id="$PROJECT" --location="$LOCATION" --use_legacy_sql=false \
@@ -54,6 +54,11 @@ bq query --project_id="$PROJECT" --location="$LOCATION" --use_legacy_sql=false \
 step "Droit de lancer des jobs BigQuery (BigQuery Job User)"
 gcloud projects add-iam-policy-binding "$PROJECT" \
   --member="serviceAccount:$SA" --role="roles/bigquery.jobUser" --condition=None >/dev/null || fail "droit jobUser"
+
+if [ "${RIGHTS_ONLY:-}" = "1" ]; then
+  step "Droits mis à jour (RIGHTS_ONLY=1 : pas de nouvelle clé)"
+  exit 0
+fi
 
 step "Clé JSON du compte de service"
 gcloud iam service-accounts keys create "$KEY_FILE" --iam-account="$SA" \

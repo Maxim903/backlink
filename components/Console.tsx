@@ -12,6 +12,7 @@ import Step2Competitors from "./Step2Competitors";
 import Step3Cleanup from "./Step3Cleanup";
 import Step4Backlinks from "./Step4Backlinks";
 import Step5Opportunities from "./Step5Opportunities";
+import History from "./History";
 import { fmt } from "@/lib/client";
 
 const STEPS = [
@@ -39,8 +40,9 @@ interface Status {
 const ARCHIVE_LABEL: Record<string, string> = { ok: "✓ archivé", partial: "⚠ partiel", error: "✕ échec", disabled: "—" };
 
 function Shell() {
-  const { state, update, busy, ready } = useStore();
+  const { state, update, busy, ready, cloud, remote, projects } = useStore();
   const [step, setStep] = useState(0);
+  const [view, setView] = useState<"steps" | "history">("steps");
   const [status, setStatus] = useState<Status | null>(null);
   const [showLog, setShowLog] = useState(false);
   const keptKeywords = useFilteredKeywords();
@@ -78,15 +80,45 @@ function Shell() {
 
         <nav className="steps">
           {STEPS.map((s, i) => (
-            <button key={s.title} className={`step-link ${i === step ? "on" : ""}`} onClick={() => setStep(i)}>
+            <button key={s.title} className={`step-link ${view === "steps" && i === step ? "on" : ""}`} onClick={() => { setStep(i); setView("steps"); }}>
               <span className="step-num">{i}</span>
               <span className="step-title">{s.title}</span>
               <span className="step-count">{counts[i] ? fmt.int(counts[i]) : ""}</span>
             </button>
           ))}
+          <button className={`step-link ${view === "history" ? "on" : ""}`} onClick={() => setView("history")}>
+            <span className="step-num">⟲</span>
+            <span className="step-title">Historique</span>
+            <span className="step-count">{remote ? fmt.int(new Set([...projects.map((p) => p.id), ...remote.saved.map((p) => p.id), ...remote.runs.map((r) => r.id)]).size) : ""}</span>
+          </button>
         </nav>
 
         <ProjectPanel />
+
+        <div className="side-block">
+          <div className="side-label">Sauvegarde cloud</div>
+          {cloud.enabled === null ? (
+            <div className="muted small">Vérification…</div>
+          ) : !cloud.enabled ? (
+            <div className="small muted">Désactivée (GCP_SERVICE_ACCOUNT_KEY absente) : projets uniquement dans ce navigateur.</div>
+          ) : cloud.errors[state.runId] ? (
+            <div className="error-text small" title={cloud.errors[state.runId]}>✕ Échec de la sauvegarde : {cloud.errors[state.runId]}</div>
+          ) : cloud.syncing ? (
+            <div className="small">Synchronisation des projets…</div>
+          ) : (
+            <div className="small">
+              {cloud.savedAt[state.runId] || remote?.saved.some((p) => p.id === state.runId) ? (
+                <span className="ok-text">✓ Projet sauvegardé</span>
+              ) : (
+                <span className="muted">Sauvegarde automatique après chaque modification</span>
+              )}
+              {cloud.savedAt[state.runId] && <span className="muted"> · {new Date(cloud.savedAt[state.runId]).toLocaleTimeString("fr-FR")}</span>}
+              <div className="muted"><code>gs://…/projects/</code></div>
+            </div>
+          )}
+          {cloud.error && <div className="error-text small">{cloud.error}</div>}
+          <button className="link small" onClick={() => setView("history")}>Voir tout l&apos;historique</button>
+        </div>
 
         <div className="side-block">
           <div className="side-label">Compte DataForSEO</div>
@@ -161,14 +193,28 @@ function Shell() {
           </div>
         )}
 
-        {ready ? <Comp key={state.runId} /> : <p className="muted">Chargement des projets…</p>}
+        {state.restoredFrom === "bigquery" && view === "steps" && (
+          <div className="card notice small">
+            Projet reconstitué à partir des tables BigQuery : dernier lancement de chaque étape. Les réglages qui ne sont pas
+            archivés (exclusions, seuils, mots-clés retirés à la main) ont repris leurs valeurs par défaut.{" "}
+            <button className="link" onClick={() => update({ restoredFrom: undefined })}>OK</button>
+          </div>
+        )}
 
-        <div className="step-nav">
+        {!ready ? (
+          <p className="muted">Chargement des projets…</p>
+        ) : view === "history" ? (
+          <History onOpened={() => { setView("steps"); setStep(0); }} />
+        ) : (
+          <Comp key={state.runId} />
+        )}
+
+        {view === "steps" && <div className="step-nav">
           <button className="btn ghost" disabled={step === 0} onClick={() => setStep(step - 1)}>← {STEPS[step - 1]?.title ?? ""}</button>
           <button className="btn" disabled={step === STEPS.length - 1} onClick={() => { setStep(step + 1); window.scrollTo(0, 0); }}>
             {STEPS[step + 1]?.title ?? ""} →
           </button>
-        </div>
+        </div>}
       </main>
     </div>
   );
