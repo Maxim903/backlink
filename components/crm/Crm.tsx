@@ -6,7 +6,9 @@ import { ProspectDetail, ProspectList, StageBadge, dateFr, eur } from "./Prospec
 import { OrderList, type OrderDraft } from "./Orders";
 import { ErrorBox, Field, Stat } from "../ui";
 import { fmt } from "@/lib/client";
-import { ORDER_LABEL, REALIZED, STAGES, crmStats, isOpen, today, uid, type ProspectKind, type Template } from "@/lib/crm";
+import { ORDER_LABEL, REALIZED, STAGES, crmStats, emailPerformance, isOpen, today, uid, type PerfRow, type ProspectKind, type Template } from "@/lib/crm";
+import { AI_MODELS, DEFAULT_EFFORT, DEFAULT_MODEL, EFFORT_LABEL, SKILLS, SKILL_LABEL, modelOf, type AiEffort, type AiModelId } from "@/lib/ai/models";
+import { useAiStatus } from "./Agent";
 
 type Tab = "dashboard" | "todo" | "prospects" | "orders" | "settings";
 
@@ -152,7 +154,62 @@ function Dashboard({ onTab }: { onTab: (t: Tab) => void }) {
         </table>
         <p className="small muted">Chiffre d&apos;affaires et marge : commandes au statut {REALIZED.map((r) => ORDER_LABEL[r]).join(", ")}, au mois de publication.</p>
       </div>
+
+      <Performance />
     </>
+  );
+}
+
+function PerfTable({ title, rows }: { title: string; rows: PerfRow[] }) {
+  return (
+    <div>
+      <h3>{title}</h3>
+      {rows.length === 0 ? <p className="small muted">Aucun email envoyé.</p> : (
+        <table>
+          <thead><tr><th /><th className="num">Envoyés</th><th className="num">Réponses</th><th className="num">Taux</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key}>
+                <td>{r.label}</td>
+                <td className="num">{fmt.int(r.sent)}</td>
+                <td className="num">{fmt.int(r.replied)}</td>
+                <td className="num">{r.rate == null ? "–" : `${Math.round(r.rate * 100)} %`}{r.sent < 20 && <span className="muted small" title="Moins de 20 envois : taux peu fiable"> *</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+/** Taux de réponse par origine du texte, par modèle IA et par approche d'objet (tests A/B). */
+function Performance() {
+  const { crm } = useCrm();
+  const tplName = new Map(crm.templates.map((t) => [t.id, t.name]));
+  const byOrigin = useMemo(() => emailPerformance(crm, (a) =>
+    a.ai ? { key: `ai|${a.ai.skill}`, label: `Agent IA · ${SKILL_LABEL[a.ai.skill]}` }
+      : a.templateId ? { key: `tpl|${a.templateId}`, label: `Modèle · ${tplName.get(a.templateId) ?? "supprimé"}` }
+      : { key: "autre", label: "Autre / non suivi" }), [crm]); // eslint-disable-line react-hooks/exhaustive-deps
+  const byModel = useMemo(() => emailPerformance(crm, (a) =>
+    a.ai ? { key: a.ai.model, label: modelOf(a.ai.model)?.label ?? a.ai.model } : { key: "aucun", label: "Sans IA" }), [crm]);
+  const byApproach = useMemo(() => emailPerformance(crm, (a) =>
+    a.ai?.approach ? { key: a.ai.approach.toLowerCase(), label: a.ai.approach } : { key: "-", label: "Sans approche notée" }), [crm]);
+  return (
+    <div className="card">
+      <h2>Performance des emails</h2>
+      <p className="small muted">
+        Un email compte comme « répondu » si une réponse est notée après lui et avant l&apos;email suivant (onglet « Noter une action » de la fiche).
+        Le taux d&apos;ouverture n&apos;est pas mesuré : il faudrait un pixel espion dans des emails HTML, ce qui exige le consentement des
+        destinataires (CNIL) et dégrade la délivrabilité ; le taux de réponse est l&apos;indicateur fiable en prospection.
+        {crm.aiUsage ? ` · Agent IA : ${fmt.int(crm.aiUsage.calls)} appels, ${crm.aiUsage.costUsd.toFixed(2).replace(".", ",")} $ dépensés.` : ""}
+      </p>
+      <div className="grid-3">
+        <PerfTable title="Par origine du texte" rows={byOrigin} />
+        <PerfTable title="Par modèle IA" rows={byModel} />
+        <PerfTable title="Par approche de l'objet" rows={byApproach} />
+      </div>
+    </div>
   );
 }
 
@@ -260,6 +317,8 @@ function Settings() {
         </Field>
       </div>
 
+      <AiSettings />
+
       <div className="card">
         <div className="actions">
           <h2 className="grow">Modèles d&apos;email ({crm.templates.length})</h2>
@@ -294,5 +353,55 @@ function Settings() {
         ))}
       </div>
     </>
+  );
+}
+
+function AiSettings() {
+  const { crm, mutate } = useCrm();
+  const configured = useAiStatus();
+  const model = crm.settings.aiModel ?? DEFAULT_MODEL;
+  const effort = crm.settings.aiEffort ?? DEFAULT_EFFORT;
+  const set = (patch: { aiModel?: AiModelId; aiEffort?: AiEffort }) => mutate((d) => ({ ...d, settings: { ...d.settings, ...patch } }));
+  return (
+    <div className="card">
+      <h2>Agent IA (arguments et rédaction)</h2>
+      {configured === false ? (
+        <p className="small">
+          <span className="error-text">Non configuré.</span> Créez une clé sur console.anthropic.com (Settings → API keys), ajoutez-la sur Vercel
+          dans la variable <code>ANTHROPIC_API_KEY</code>, puis redéployez.
+        </p>
+      ) : configured ? <p className="small"><span className="ok-text">✓ Clé API configurée</span></p> : null}
+      <div className="form-grid">
+        <Field label="Modèle">
+          <select value={model} onChange={(e) => set({ aiModel: e.target.value as AiModelId })}>
+            {AI_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </select>
+        </Field>
+        <Field label="Effort de réflexion">
+          <select value={effort} onChange={(e) => set({ aiEffort: e.target.value as AiEffort })}>
+            {(Object.keys(EFFORT_LABEL) as AiEffort[]).map((k) => <option key={k} value={k}>{EFFORT_LABEL[k]}</option>)}
+          </select>
+        </Field>
+      </div>
+      <table className="small">
+        <thead><tr><th>Modèle</th><th className="num">Entrée $/M tokens</th><th className="num">Sortie $/M tokens</th><th className="num">≈ coût par email</th><th>Usage conseillé</th></tr></thead>
+        <tbody>
+          {AI_MODELS.map((m) => (
+            <tr key={m.id} className={m.id === model ? "on-row" : undefined}>
+              <td>{m.label}</td>
+              <td className="num">{m.input}</td>
+              <td className="num">{m.output}</td>
+              {/* ≈ 6 000 tokens de dossier et d'instructions + 2 500 tokens de réflexion et de réponse. */}
+              <td className="num">{((6000 * m.input + 2500 * m.output) / 1e6).toFixed(3).replace(".", ",")} $</td>
+              <td>{m.note}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="small muted">
+        Skills de l&apos;agent (fichiers <code>ai/skills/*.md</code> du dépôt, modifiables) : {SKILLS.map((s) => s.label).join(" · ")}.
+        Le dossier de données du prospect (métriques, concurrents, couples, historique, tarifs) est envoyé à l&apos;API Anthropic à chaque appel.
+      </p>
+    </div>
   );
 }
