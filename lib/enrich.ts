@@ -1,12 +1,16 @@
 // Enrichissement des domaines (sources et cibles) avant import dans le CRM :
 //   1. WHOIS DataForSEO (domain_analytics/whois/overview/live) : âge, expiration, registrar, statut,
 //      trafic et backlinks. Le WHOIS DataForSEO ne contient pas les coordonnées du titulaire.
-//   2. Pages du site (on_page/content_parsing/live) : accueil, puis pages contact, mentions légales,
+//   2. Pages du site, lues d'abord directement par le serveur de la console (gratuit, /api/page), puis
+//      par DataForSEO en secours (on_page/content_parsing/live) : accueil, puis pages contact, mentions légales,
 //      publicité / partenariat. On y relève emails, téléphones, réseaux sociaux, société, SIREN,
 //      directeur de la publication.
 
 export type EnrichKind = "source" | "cible";
 export type PageKind = "accueil" | "contact" | "mentions" | "publicite" | "apropos";
+/** Lecture d'une page : directe par le serveur de la console (gratuite) ou par DataForSEO (payante). */
+export type PageVia = "direct" | "dataforseo" | "dataforseo-js";
+export interface PageRead { url: string; kind: PageKind; item?: any; error?: string; via?: PageVia }
 
 export interface WhoisInfo {
   at: string;
@@ -26,7 +30,7 @@ export interface WhoisInfo {
 
 export interface ContactInfo {
   at: string;
-  pages: { url: string; kind: PageKind; ok: boolean; error?: string }[];
+  pages: { url: string; kind: PageKind; ok: boolean; error?: string; via?: PageVia }[];
   emails: string[];
   bestEmail?: string;
   phones: string[];
@@ -153,7 +157,7 @@ export function legalFacts(text: string): { siren?: string; director?: string; c
   const editorPart = text.split(/h[ée]berg(?:é|e|eur|ement)/i)[0] || text;
   const siren = editorPart.match(/\b(?:SIREN|SIRET|RCS|R\.C\.S\.?)\b[^0-9]{0,40}(\d{3}[\s.]?\d{3}[\s.]?\d{3})(?:[\s.]?\d{5})?/i);
   if (siren) out.siren = siren[1].replace(/\D/g, "");
-  const dir = text.match(/(?:[Dd]irecteur|[Dd]irectrice|[Rr]esponsable)\s+(?:de\s+(?:la\s+)?)?[Pp]ublication\s*[:\-–]?\s*(?:est\s+)?(?:M\.|Mme|Monsieur|Madame|Me|Maître)?\s*([A-ZÀ-Ý][\p{L}'’-]+(?:\s+[A-ZÀ-Ý][\p{L}'’-]+){0,3})/u);
+  const dir = text.match(/(?:[Dd]irecteur|[Dd]irectrice|[Rr]esponsable)\s+(?:de\s+(?:la\s+)?)?[Pp]ublication\s*[:\-–]?\s*(?:est\s+)?(?:M\.|Mme|Monsieur|Madame|Me|Maître)?\s*([A-ZÀ-Ý][\p{L}'’-]+(?:[ \t]+[A-ZÀ-Ý][\p{L}'’-]+){0,3})/u);
   if (dir) out.director = dir[1].trim();
   const comp = editorPart.match(/(?:[ée]dit[ée]e?\s+par|[ée]diteur(?:\s+du\s+site)?|raison\s+sociale|d[ée]nomination(?:\s+sociale)?)\s*[:\-–]?\s*(?:la\s+soci[ée]t[ée]\s+)?([^\n,;:()]{3,70}?)(?=\s*(?:[,;:()\n]|\.\s|\.$|\bau capital\b|\bRCS\b|\bSIRE[NT]\b|$))/i);
   if (comp) out.company = comp[1].replace(/\s+/g, " ").trim().replace(/[.\s]+$/, "");
@@ -229,7 +233,7 @@ export function readPage(item: any): { texts: string[]; links: { url: string; te
 }
 
 /** Assemble les pages lues d'un domaine. */
-export function buildContacts(domain: string, kind: EnrichKind, pages: { url: string; kind: PageKind; item?: any; error?: string }[], at: string): ContactInfo {
+export function buildContacts(domain: string, kind: EnrichKind, pages: PageRead[], at: string): ContactInfo {
   const emails = new Set<string>(), phones = new Set<string>(), socials = new Set<string>();
   const legal: { siren?: string; director?: string; company?: string } = {};
   for (const p of pages) {
@@ -248,7 +252,7 @@ export function buildContacts(domain: string, kind: EnrichKind, pages: { url: st
   const urlOf = (k: PageKind) => pages.find((p) => p.kind === k && p.item)?.url;
   return {
     at,
-    pages: pages.map((p) => ({ url: p.url, kind: p.kind, ok: Boolean(p.item), error: p.error })),
+    pages: pages.map((p) => ({ url: p.url, kind: p.kind, ok: Boolean(p.item), error: p.error, via: p.via })),
     emails: ranked,
     bestEmail: ranked[0],
     phones: [...phones],
