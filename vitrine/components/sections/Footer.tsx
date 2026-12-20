@@ -15,6 +15,8 @@ export default function Footer() {
           <a className="text-navy-muted hover:text-white" href="/#offer">What we place</a>
           <a className="text-navy-muted hover:text-white" href="/#publishers">Publishers</a>
           <a className="text-navy-muted hover:text-white" href="/#transparency">Transparency</a>
+          <Link className="text-navy-muted hover:text-white" href="/order">Place an order</Link>
+          <Link className="text-navy-muted hover:text-white" href="/terms">Terms of service</Link>
           <Link className="text-navy-muted hover:text-white" href="/legal">Legal notice</Link>
           <Link className="text-navy-muted hover:text-white" href="/privacy">Privacy policy</Link>
         </nav>

@@ -1,5 +1,5 @@
 import Section from "./Section";
-import { formats, mailto, offer, usd } from "@/data/site";
+import { formats, offer, usd } from "@/data/site";
 
 // What we can place: niches, formats with indicative starting prices, and how websites are chosen.
 // No public list of websites: each advertiser gets a selection made for their niche.
@@ -52,7 +52,7 @@ export default function OfferSection() {
 
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl bg-surface p-6 ring-1 ring-line">
           <p className="max-w-[46ch] text-ink">Tell us about your website and your budget. Your selection arrives within two business days, free and with no commitment.</p>
-          <a href={mailto(offer.cta.subject)} className="rounded-full bg-accent px-5 py-3 font-medium text-white transition-colors hover:bg-ink">{offer.cta.label}</a>
+          <a href={offer.cta.href} className="rounded-full bg-accent px-5 py-3 font-medium text-white transition-colors hover:bg-ink">{offer.cta.label}</a>
         </div>
       </div>
     </Section>

@@ -1,9 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+const PUBLIC_POST = new Set(["/api/inbox", "/api/stripe/webhook"]);
+
 // Protège toute la console (pages + API) par une authentification Basic.
 // Sans CONSOLE_PASSWORD : ouvert en développement, bloqué en production
 // (pour éviter que n'importe qui dépense vos crédits DataForSEO).
 export function proxy(req: NextRequest) {
+  // Seules exceptions : les demandes envoyées par la vitrine (secret INBOX_SECRET) et le webhook Stripe
+  // (signature Stripe). Ces routes vérifient elles-mêmes leur authentification.
+  if (req.method === "POST" && PUBLIC_POST.has(req.nextUrl.pathname)) return NextResponse.next();
+
   const user = process.env.CONSOLE_USER || "admin";
   const password = process.env.CONSOLE_PASSWORD;
 

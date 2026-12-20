@@ -23,6 +23,21 @@ npm run build && npm start   # version de production
 3. Variable d'environnement facultative : `NEXT_PUBLIC_SITE_URL` = `https://www.votre-domaine.com` (URL canonique, Open Graph, sitemap).
 4. Ajouter votre domaine dans *Settings → Domains*.
 
+## Commande et paiement
+
+La page `/order` contient le formulaire de commande. Les demandes sont transmises à la console (CRM → Demandes du site), qui gère le devis, le lien de paiement Stripe et les emails : voir le README de la console, section « Commandes du site et paiement ».
+
+Variables à ajouter dans le projet Vercel de la vitrine :
+
+| Variable | Rôle |
+|---|---|
+| `CONSOLE_URL` | Adresse de la console, par exemple `https://<votre-console>.vercel.app` |
+| `INBOX_SECRET` | La même valeur que dans le projet console |
+
+Sans ces deux variables, le formulaire affiche un message invitant à écrire par email.
+
+Les conditions de vente sont dans `app/terms/page.tsx`. Complétez les champs entre crochets, de préférence avec un professionnel, **avant d'encaisser des paiements**.
+
 ## Où modifier quoi
 
 | Quoi | Où |

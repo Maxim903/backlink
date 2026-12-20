@@ -1,22 +1,12 @@
 import { NextResponse } from "next/server";
-import nodemailer from "nodemailer";
+import { addressOf, EMAIL_RE, sendMail, smtpConfig } from "@/lib/mail";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-// Envoi des emails du CRM par SMTP (Gmail, Brevo, OVH, Office 365…), configuré par variables d'environnement.
-function smtp() {
-  const host = process.env.SMTP_HOST;
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASSWORD;
-  const from = process.env.MAIL_FROM || user;
-  if (!host || !user || !pass || !from) return null;
-  const port = Number(process.env.SMTP_PORT || 587);
-  return { host, port, user, pass, from, replyTo: process.env.MAIL_REPLY_TO || undefined };
-}
-
-const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
-const addressOf = (from: string) => from.match(/<([^>]+)>/)?.[1] ?? from;
+// Envoi des emails du CRM par SMTP (configuration dans lib/mail.ts).
+const smtp = smtpConfig;
+const EMAIL = EMAIL_RE;
 
 /** GET : l'envoi est-il configuré, et depuis quelle adresse. */
 export async function GET() {
@@ -38,16 +28,8 @@ export async function POST(req: Request) {
   if (subject.length > 300 || text.length > 50_000) return NextResponse.json({ error: "Message trop long." }, { status: 400 });
 
   try {
-    const transport = nodemailer.createTransport({
-      host: c.host,
-      port: c.port,
-      secure: c.port === 465,
-      auth: { user: c.user, pass: c.pass },
-    });
-    const info = await transport.sendMail({
-      from: c.from,
+    const info = await sendMail({
       to,
-      replyTo: c.replyTo,
       subject,
       text,
       headers: { "List-Unsubscribe": `<mailto:${addressOf(c.replyTo ?? c.from)}?subject=STOP>` },

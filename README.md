@@ -84,6 +84,41 @@ Sans ces variables, la console reste utilisable : *Copier* le message, l'envoyer
 
 Chaque email porte la mention de désinscription (réglable) et un en-tête `List-Unsubscribe`. Prospection B2B : n'écrire qu'à des adresses professionnelles, en rapport avec l'activité du site, et passer en *Ne plus contacter* toute personne qui le demande.
 
+## Commandes du site et paiement (Stripe)
+
+Le formulaire de commande de la vitrine (`/order`) envoie chaque demande à la console. Il n'y a pas de paiement à la commande : le client paie **après votre devis**, par un lien Stripe.
+
+1. **Demande** : le client remplit le formulaire. La demande est enregistrée dans `crm/inbox.json.gz` (commun à tous les projets) et apparaît dans **CRM → Demandes du site**. Vous recevez une alerte par email, et le client un accusé de réception en anglais (si le SMTP est configuré).
+2. **Devis** : vous préparez la sélection de sites, puis vous indiquez le montant total en dollars et cliquez sur **Créer le lien de paiement Stripe**. La console crée un lien de paiement Stripe (avec facture automatique) puis prépare l'email au client avec la sélection et le lien. Vous l'envoyez depuis la console ou en le copiant.
+3. **Paiement** : le client paie sur la page Stripe, puis il est redirigé vers `/payment-complete` sur la vitrine. Le webhook Stripe passe la demande à **Payée** et désactive le lien. Vous recevez aussi une alerte par email.
+4. **Suivi** : vous passez ensuite le statut à « En cours » puis « Publiée ».
+
+Si vous changez le prix, recréez le lien : l'ancien est désactivé.
+
+**Mise en place (une seule fois)**
+
+1. Créez un compte sur stripe.com et activez-le : identité, compte bancaire, et le nom qui apparaîtra sur les relevés.
+2. Dans le tableau de bord Stripe, ouvrez *Développeurs → Clés API* et copiez la **clé secrète** (`sk_live_…`). Pour un essai sans argent réel, prenez la clé de test (`sk_test_…`).
+3. Ouvrez *Développeurs → Webhooks → Ajouter un endpoint*, avec l'URL `https://<votre-console>.vercel.app/api/stripe/webhook`. Choisissez les événements `checkout.session.completed` et `checkout.session.async_payment_succeeded`, puis copiez le **secret de signature** (`whsec_…`).
+4. Dans Vercel, **projet console**, ajoutez :
+   - `STRIPE_SECRET_KEY` ;
+   - `STRIPE_WEBHOOK_SECRET` ;
+   - `INBOX_SECRET` : une longue chaîne aléatoire d'au moins 16 caractères, par exemple le résultat de `openssl rand -hex 32` ;
+   - `SITE_URL` : l'adresse de la vitrine, par exemple `https://www.votre-domaine.com` ;
+   - `ORDER_NOTIFY_TO` (facultatif) : l'adresse qui reçoit les alertes.
+5. Dans Vercel, **projet vitrine**, ajoutez :
+   - `CONSOLE_URL` : l'adresse de la console, par exemple `https://<votre-console>.vercel.app` ;
+   - `INBOX_SECRET` : la **même** valeur que dans le projet console.
+6. Redéployez les deux projets. La console vous signale dans l'onglet *Demandes du site* ce qui manque encore.
+
+**Sécurité**
+
+- Seules deux routes de la console sont accessibles sans le mot de passe console :
+  - `POST /api/inbox`, qui exige le secret `INBOX_SECRET` connu du seul serveur de la vitrine ;
+  - `POST /api/stripe/webhook`, qui exige une signature Stripe valide de moins de 5 minutes.
+- Les numéros de carte ne passent jamais par vos sites : le paiement se fait entièrement sur la page Stripe.
+- Le formulaire écarte les robots simples : un champ caché que seuls les robots remplissent, et un temps minimum avant l'envoi.
+
 ## Agent IA : arguments commerciaux et rédaction des emails
 
 Dans la fiche d'un prospect (CRM → Prospects), l'agent IA (API Google Gemini ou DeepSeek, au choix) :
@@ -223,6 +258,7 @@ GROUP BY 1, 2, 3 ORDER BY cout_usd DESC;
 | `BQ_LOCATION` | Défaut : `europe-west9` |
 | `ARCHIVE_ENABLED` | `false` pour couper l'archivage sans retirer la clé |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_REPLY_TO` | Envoi des emails du CRM (voir *CRM*) |
+| `INBOX_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SITE_URL`, `ORDER_NOTIFY_TO` | Commandes de la vitrine et paiement Stripe (voir *Commandes du site et paiement*) |
 | `GEMINI_API_KEY`, `DEEPSEEK_API_KEY` | Agent IA du CRM : arguments commerciaux et rédaction des emails (voir *Agent IA*) |
 
 ## Déploiement sur Vercel
