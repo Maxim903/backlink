@@ -12,6 +12,9 @@ Console de pilotage de la chaîne **niche → catégories Google → mots-clés 
 | 5 | Couples cible ← source (intermédiation) | `backlinks/domain_intersection/live` (méthode A) ou calcul local (méthode B) |
 | 6 | Contacts des prospects (WHOIS + pages du site, import CRM) | `domain_analytics/whois/overview/live`, `on_page/content_parsing/live` |
 
+
+> Le dossier `vitrine/` contient le site public (Sillage), indépendant de la console : voir `vitrine/README.md`.
+
 ## Projets et marchés
 
 Chaque **projet** a son marché (`location_code` / `language_code`, France par défaut), ses catégories, ses réglages et ses résultats. Les projets sont enregistrés dans le navigateur (IndexedDB) et chaque appel est archivé dans BigQuery avec le `run_id` du projet.
