@@ -265,3 +265,12 @@ tr.current-row td { background: rgba(25, 128, 74, .06); }
 details.template { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 8px; }
 details.template summary { cursor: pointer; }
 .order-status { padding: 2px 6px; font-size: 12px; }
+
+/* Navigation : groupe Collecte (étapes 0 à 5 en sous-onglets) */
+.group-link.active { color: #fff; }
+.group-link.active .step-num { border-color: var(--accent); color: #fff; }
+.chevron { display: inline-block; transition: transform .15s; font-size: 14px; margin-left: 4px; }
+.chevron.open { transform: rotate(90deg); }
+.sub-steps { display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px 14px; padding-left: 8px; border-left: 1px solid #2c3346; }
+.step-link.sub { padding: 6px 10px; font-size: 13px; }
+.step-link.sub .step-num { width: 20px; height: 20px; font-size: 10px; }
