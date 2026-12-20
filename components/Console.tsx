@@ -12,6 +12,7 @@ import Step2Competitors from "./Step2Competitors";
 import Step3Cleanup from "./Step3Cleanup";
 import Step4Backlinks from "./Step4Backlinks";
 import Step5Opportunities from "./Step5Opportunities";
+import Step6Contacts from "./Step6Contacts";
 import History from "./History";
 import Crm from "./crm/Crm";
 import { CrmProvider, useCrm } from "./crm/CrmProvider";
@@ -25,6 +26,7 @@ const STEPS = [
   { title: "Nettoyage", Comp: Step3Cleanup },
   { title: "Backlinks", Comp: Step4Backlinks },
   { title: "Couples", Comp: Step5Opportunities },
+  { title: "Contacts", Comp: Step6Contacts },
 ];
 
 export default function Console() {
@@ -73,6 +75,7 @@ function Shell() {
     state.selectedDomains.length || candidates.length,
     Object.values(state.backlinks).filter((b) => b.summary || b.backlinks || b.referring).length,
     state.pairs.length || state.opportunities.length,
+    Object.values(state.enrich ?? {}).filter((e) => e.contacts?.bestEmail).length,
   ];
 
   const { Comp } = STEPS[step];

@@ -134,6 +134,12 @@ export function buildDossier(p: Prospect, crm: CrmData, project: State | null, s
       trafic: r0(p.traffic),
       format_observe: p.format,
       notes: clip(p.notes, 2000),
+      societe: p.company,
+      directeur_publication: p.director,
+      domaine_cree_le: p.domainCreatedAt,
+      domaines_referents: p.referringDomains ?? undefined,
+      page_publicite: p.adsUrl,
+      reseaux_sociaux: p.socials?.length ? p.socials : undefined,
     },
     donnees_collecte: project
       ? { ...nicheContext(project), ...(p.kind === "cible" ? cibleData(project, p.domain, crm) : sourceData(project, p.domain)), site: siteMetrics(project, p.domain) }

@@ -225,6 +225,30 @@ export function ProspectDetail({ id, onClose, onNewOrder }: { id: string; onClos
         {p.contactUrl && <> · <a href={p.contactUrl} target="_blank" rel="noreferrer noopener">page contact</a></>}
       </div>
 
+      {(p.enrichedAt || p.company || p.emailsFound?.length) && (
+        <div className="small mt-s site-facts">
+          {p.company && <span><span className="muted">Société :</span> {p.company}</span>}
+          {p.siren && <span><a href={`https://annuaire-entreprises.data.gouv.fr/entreprise/${p.siren}`} target="_blank" rel="noreferrer noopener">SIREN {p.siren}</a></span>}
+          {p.director && <span><span className="muted">Dir. publication :</span> {p.director}</span>}
+          {p.domainCreatedAt && <span><span className="muted">Domaine créé le</span> {dateFr(p.domainCreatedAt)}</span>}
+          {p.domainExpiresAt && <span><span className="muted">expire le</span> {dateFr(p.domainExpiresAt)}</span>}
+          {p.registrar && <span><span className="muted">Registrar :</span> {p.registrar}</span>}
+          {p.referringDomains != null && <span><span className="muted">Domaines référents :</span> {fmt.int(p.referringDomains)}</span>}
+          {p.adsUrl && <a href={p.adsUrl} target="_blank" rel="noreferrer noopener">page publicité</a>}
+          {p.legalUrl && <a href={p.legalUrl} target="_blank" rel="noreferrer noopener">mentions légales</a>}
+          {(p.socials ?? []).map((u) => <a key={u} href={u} target="_blank" rel="noreferrer noopener">{u.replace(/^https?:\/\/(www\.)?/, "").split("/")[0]}</a>)}
+          {(p.emailsFound?.length ?? 0) > 1 && (
+            <span>
+              <span className="muted">Autres emails :</span>{" "}
+              {p.emailsFound!.filter((e) => e !== p.email).map((e) => (
+                <button key={e} className="link small mr-s" title="Utiliser cet email" onClick={() => patch({ email: e })}>{e}</button>
+              ))}
+            </span>
+          )}
+          {(p.phonesFound?.length ?? 0) > 1 && <span><span className="muted">Autres téléphones :</span> {p.phonesFound!.filter((x) => x !== p.phone).join(", ")}</span>}
+        </div>
+      )}
+
       <ProspectInsights p={p} />
 
       <div className="tabs mt">

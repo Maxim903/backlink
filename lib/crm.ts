@@ -52,6 +52,21 @@ export interface Prospect {
   lastContactAt?: string;
   nextActionAt?: string;
   nextActionNote?: string;
+  // Enrichissement (étape 6) : WHOIS et pages du site.
+  company?: string;
+  siren?: string;
+  /** Directeur de la publication (mentions légales). */
+  director?: string;
+  emailsFound?: string[];
+  phonesFound?: string[];
+  socials?: string[];
+  legalUrl?: string;
+  adsUrl?: string;
+  domainCreatedAt?: string;
+  domainExpiresAt?: string;
+  registrar?: string;
+  referringDomains?: number | null;
+  enrichedAt?: string;
   /** Dernière analyse de l'agent IA (arguments commerciaux). */
   analysis?: { at: string; model: string; costUsd?: number | null; result: AnalysisResult };
 }
@@ -340,6 +355,24 @@ export function upsertProspects(d: CrmData, incoming: Omit<Prospect, "id" | "sta
         spamScore: inc.spamScore ?? cur.spamScore,
         traffic: inc.traffic ?? cur.traffic,
         format: inc.format || cur.format,
+        // Coordonnées : on complète sans écraser ce qui a été saisi à la main.
+        email: cur.email || inc.email,
+        phone: cur.phone || inc.phone,
+        contactUrl: cur.contactUrl || inc.contactUrl,
+        contactName: cur.contactName || inc.contactName,
+        company: inc.company || cur.company,
+        siren: inc.siren || cur.siren,
+        director: inc.director || cur.director,
+        emailsFound: inc.emailsFound ?? cur.emailsFound,
+        phonesFound: inc.phonesFound ?? cur.phonesFound,
+        socials: inc.socials ?? cur.socials,
+        legalUrl: inc.legalUrl || cur.legalUrl,
+        adsUrl: inc.adsUrl || cur.adsUrl,
+        domainCreatedAt: inc.domainCreatedAt || cur.domainCreatedAt,
+        domainExpiresAt: inc.domainExpiresAt || cur.domainExpiresAt,
+        registrar: inc.registrar || cur.registrar,
+        referringDomains: inc.referringDomains ?? cur.referringDomains,
+        enrichedAt: inc.enrichedAt || cur.enrichedAt,
         niche: cur.niche || inc.niche,
         runId: cur.runId || inc.runId,
         related: [...new Set([...(cur.related ?? []), ...(inc.related ?? [])])],
