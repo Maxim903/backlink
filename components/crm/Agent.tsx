@@ -8,7 +8,7 @@ import { kv } from "@/lib/idb";
 import { fmt } from "@/lib/client";
 import { buildDossier } from "@/lib/ai/dossier";
 import {
-  DEFAULT_EFFORT, DEFAULT_MODEL, SKILLS, SKILL_LABEL, modelOf,
+  DEFAULT_EFFORT, DEFAULT_MODEL, SKILLS, SKILL_LABEL, modelLabel,
   type AnalysisResult, type EmailResult, type SkillId,
 } from "@/lib/ai/models";
 import { prospectMetrics, type Prospect } from "@/lib/crm";
@@ -17,15 +17,21 @@ import { dateFr, eur } from "./Prospects";
 // ---------------------------------------------------------------------------
 // Accès à l'agent
 
-let statusCache: Promise<{ configured: boolean }> | null = null;
+export interface AiStatus { configured: boolean; providers: Record<string, boolean> }
+let statusCache: Promise<AiStatus> | null = null;
+
+export function useAiProviders() {
+  const [status, setStatus] = useState<AiStatus | null>(null);
+  useEffect(() => {
+    statusCache ??= fetch("/api/ai").then((r) => r.json()).catch(() => ({ configured: false, providers: {} }));
+    statusCache.then((s) => setStatus({ configured: Boolean(s.configured), providers: s.providers ?? {} }));
+  }, []);
+  return status;
+}
 
 export function useAiStatus() {
-  const [configured, setConfigured] = useState<boolean | null>(null);
-  useEffect(() => {
-    statusCache ??= fetch("/api/ai").then((r) => r.json()).catch(() => ({ configured: false }));
-    statusCache.then((s) => setConfigured(Boolean(s.configured)));
-  }, []);
-  return configured;
+  const s = useAiProviders();
+  return s ? s.configured : null;
 }
 
 /** Projet de collecte d'où vient le prospect : le projet ouvert, sinon celui gardé dans ce navigateur. */
@@ -135,12 +141,12 @@ export function ProspectInsights({ p }: { p: Prospect }) {
 
       <div className="actions mt">
         <h3 className="grow">Arguments commerciaux</h3>
-        {p.analysis && <span className="small muted">{dateFr(p.analysis.at)} · {modelOf(p.analysis.model)?.label ?? p.analysis.model} {usd(p.analysis.costUsd)}</span>}
+        {p.analysis && <span className="small muted">{dateFr(p.analysis.at)} · {modelLabel(p.analysis.model)} {usd(p.analysis.costUsd)}</span>}
       </div>
       {configured === false ? (
         <p className="small">
-          <span className="error-text">Agent IA non configuré.</span> Ajoutez la variable <code>ANTHROPIC_API_KEY</code> sur Vercel puis redéployez
-          (CRM → Modèles et réglages).
+          <span className="error-text">Agent IA non configuré.</span> Ajoutez <code>GEMINI_API_KEY</code> ou <code>DEEPSEEK_API_KEY</code> sur Vercel
+          puis redéployez (CRM → Modèles et réglages).
         </p>
       ) : (
         <div className="actions">
@@ -148,7 +154,7 @@ export function ProspectInsights({ p }: { p: Prospect }) {
           <button className="btn primary" disabled={busy || configured == null || project === undefined || p.stage === "ne_plus_contacter"} onClick={analyse}>
             {busy ? "Analyse…" : a ? "Refaire l'analyse" : "Analyser le prospect"}
           </button>
-          <span className="small muted">{modelOf(model)?.label ?? model}</span>
+          <span className="small muted">{modelLabel(model)}</span>
         </div>
       )}
       <ErrorBox error={error} />
@@ -216,7 +222,7 @@ export function AiWriter({ p, onDraft }: { p: Prospect; onDraft: (d: AiDraft) =>
   const [result, setResult] = useState<{ r: EmailResult; model: string; cost: number | null } | null>(null);
   const [pick, setPick] = useState(0);
 
-  if (configured === false) return <p className="small muted">Rédaction par l&apos;IA : ajoutez <code>ANTHROPIC_API_KEY</code> sur Vercel.</p>;
+  if (configured === false) return <p className="small muted">Rédaction par l&apos;IA : ajoutez <code>GEMINI_API_KEY</code> ou <code>DEEPSEEK_API_KEY</code> sur Vercel.</p>;
 
   const draft = (r: EmailResult, mdl: string, i: number) =>
     onDraft({ subject: r.objets[i]?.objet ?? "", body: r.corps, skill, model: mdl, approach: r.objets[i]?.approche, followUpDays: r.relance_dans_jours });
@@ -248,7 +254,7 @@ export function AiWriter({ p, onDraft }: { p: Prospect; onDraft: (d: AiDraft) =>
           {busy ? "Rédaction…" : result ? "Proposer une autre version" : `✦ Rédiger (${SKILL_LABEL[skill].toLowerCase()})`}
         </button>
         <span className="small muted">
-          {modelOf(model)?.label ?? model}
+          {modelLabel(model)}
           {!p.analysis && " · conseil : lancez d'abord « Analyser le prospect » pour des arguments plus solides"}
         </span>
       </div>

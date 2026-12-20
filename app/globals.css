@@ -291,3 +291,4 @@ details.template summary { cursor: pointer; }
 .score.s-mid { color: #b45309; }
 .score.s-lo { color: #b91c1c; }
 .on-row td { font-weight: 600; }
+.mr { margin-right: 14px; }

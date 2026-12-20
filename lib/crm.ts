@@ -2,7 +2,7 @@
 // historique des actions, relances, offres des sources, commandes, modèles d'email.
 // Un seul document pour toute l'activité (tous projets confondus), sauvegardé dans le bucket.
 
-import type { AiEffort, AiModelId, AnalysisResult, SkillId } from "./ai/models";
+import type { AiEffort, AnalysisResult, SkillId } from "./ai/models";
 
 export type ProspectKind = "source" | "cible";
 
@@ -151,7 +151,8 @@ export interface CrmSettings {
   /** Mention de désinscription ajoutée en bas de chaque email. */
   optOut: string;
   followUpDays: number;
-  aiModel?: AiModelId;
+  /** « fournisseur:identifiant », ex. gemini:gemini-3.1-pro-preview. */
+  aiModel?: string;
   aiEffort?: AiEffort;
 }
 

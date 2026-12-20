@@ -1,31 +1,42 @@
-// Modèles proposés pour l'agent commercial (API Anthropic), du moins cher au plus capable.
-// Prix en dollars par million de tokens (entrée / sortie), tarifs publics de l'API.
+// Modèles proposés pour l'agent commercial : Google Gemini et DeepSeek, appelés par leur API.
+// Un modèle est désigné par « fournisseur:identifiant » (ex. gemini:gemini-3.1-pro-preview).
+// Les identifiants et les prix évoluent souvent : la console peut lister les modèles réellement
+// disponibles avec vos clés (CRM → Modèles et réglages), et accepte un identifiant saisi à la main.
 
-export type AiModelId = "claude-haiku-5-5" | "claude-sonnet-5-5" | "claude-opus-5-5" | "claude-fable-5-2";
+export type AiProvider = "gemini" | "deepseek";
 export type AiEffort = "low" | "medium" | "high";
 
+export const PROVIDER_LABEL: Record<AiProvider, string> = { gemini: "Google Gemini", deepseek: "DeepSeek" };
+export const PROVIDER_ENV: Record<AiProvider, string> = { gemini: "GEMINI_API_KEY", deepseek: "DEEPSEEK_API_KEY" };
+
 export interface AiModel {
-  id: AiModelId;
+  key: string;
+  provider: AiProvider;
+  id: string;
   label: string;
-  input: number;
-  output: number;
+  /** Prix indicatifs en dollars par million de tokens (entrée / sortie) ; null si inconnu. */
+  input: number | null;
+  output: number | null;
   note: string;
-  /** Repli automatique côté serveur si le modèle refuse une requête. */
-  fallback: boolean;
 }
 
+const m = (provider: AiProvider, id: string, label: string, input: number | null, output: number | null, note: string): AiModel =>
+  ({ key: `${provider}:${id}`, provider, id, label, input, output, note });
+
 export const AI_MODELS: AiModel[] = [
-  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", input: 0.1, output: 0.5, fallback: false,
-    note: "Très bon marché et rapide. Bien pour des relances simples en volume ; arguments moins fins." },
-  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", input: 2, output: 10, fallback: true,
-    note: "Bon équilibre qualité / prix pour rédiger beaucoup d'emails personnalisés." },
-  { id: "claude-opus-5-5", label: "Claude Opus 5.5 (recommandé)", input: 4, output: 20, fallback: true,
-    note: "Meilleure analyse des données et arguments les plus convaincants. Par défaut." },
-  { id: "claude-fable-5-2", label: "Claude Fable 5.2", input: 8, output: 40, fallback: true,
-    note: "Le plus capable, deux fois le prix d'Opus. Utile pour les gros prospects ou les négociations délicates." },
+  m("gemini", "gemini-3.1-pro-preview", "Gemini 3.1 Pro (recommandé)", 2, 12,
+    "Meilleure analyse des données et arguments les plus fins. Par défaut."),
+  m("gemini", "gemini-3-flash-preview", "Gemini 3 Flash", 0.5, 3,
+    "Rapide et bon marché, bonne qualité de rédaction : bien pour les relances en volume."),
+  m("gemini", "gemini-2.5-flash", "Gemini 2.5 Flash (stable)", 0.3, 2.5,
+    "Ancienne génération, version stable : solution de repli si un modèle « preview » est retiré."),
+  m("deepseek", "deepseek-v4-pro", "DeepSeek V4 Pro", null, null,
+    "Très bon rapport qualité / prix pour l'analyse. Serveurs en Chine (voir la note sur les données)."),
+  m("deepseek", "deepseek-v4-flash", "DeepSeek V4 Flash", 0.14, 0.28,
+    "Le moins cher : rédaction en volume. Serveurs en Chine (voir la note sur les données)."),
 ];
 
-export const DEFAULT_MODEL: AiModelId = "claude-opus-5-5";
+export const DEFAULT_MODEL = AI_MODELS[0].key;
 export const DEFAULT_EFFORT: AiEffort = "medium";
 
 export const EFFORT_LABEL: Record<AiEffort, string> = {
@@ -34,14 +45,31 @@ export const EFFORT_LABEL: Record<AiEffort, string> = {
   high: "Approfondi (plus lent, plus cher)",
 };
 
-export const modelOf = (id: string) => AI_MODELS.find((m) => m.id === id);
+/** « gemini:xxx » → { provider, id } ; null si le fournisseur est inconnu. */
+export function parseModelKey(key: string): { provider: AiProvider; id: string } | null {
+  const i = key.indexOf(":");
+  const provider = key.slice(0, i) as AiProvider;
+  const id = key.slice(i + 1).trim();
+  if (i < 1 || !(provider in PROVIDER_LABEL) || !/^[\w.\-/]{2,80}$/.test(id)) return null;
+  return { provider, id };
+}
 
-/** Coût estimé d'un appel, en dollars. */
-export function aiCost(model: string, usage: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }) {
-  const m = modelOf(model);
-  if (!m) return null;
-  const inTok = (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) * 1.25 + (usage.cache_read_input_tokens ?? 0) * 0.1;
-  return (inTok * m.input + (usage.output_tokens ?? 0) * m.output) / 1_000_000;
+export const modelOf = (key: string) => AI_MODELS.find((x) => x.key === key);
+
+export function modelLabel(key: string) {
+  const known = modelOf(key);
+  if (known) return known.label;
+  const p = parseModelKey(key);
+  return p ? `${PROVIDER_LABEL[p.provider]} · ${p.id}` : key;
+}
+
+export interface AiUsage { inputTokens: number; outputTokens: number; cachedTokens?: number }
+
+/** Coût estimé d'un appel en dollars (null si le prix du modèle n'est pas connu). */
+export function aiCost(key: string, u: AiUsage) {
+  const x = modelOf(key);
+  if (!x || x.input == null || x.output == null) return null;
+  return (u.inputTokens * x.input + u.outputTokens * x.output) / 1_000_000;
 }
 
 // ---------------------------------------------------------------------------

@@ -67,7 +67,7 @@ Chaque email porte la mention de désinscription (réglable) et un en-tête `Lis
 
 ## Agent IA : arguments commerciaux et rédaction des emails
 
-Dans la fiche d'un prospect (CRM → Prospects), l'agent IA (API Anthropic) :
+Dans la fiche d'un prospect (CRM → Prospects), l'agent IA (API Google Gemini ou DeepSeek, au choix) :
 - **Analyser le prospect** : argumentaire construit sur ses données (profil, angle, 3 à 5 arguments avec leur preuve chiffrée,
   accroches, objections probables, offre recommandée, score de 0 à 100, données manquantes). Gardé sur la fiche et réutilisé
   par les emails.
@@ -80,11 +80,16 @@ Dans la fiche d'un prospect (CRM → Prospects), l'agent IA (API Anthropic) :
 domaines référents face aux concurrents, format des liens, historique des échanges, tarifs et commandes), avec une réponse
 au format JSON imposé. Les skills sont de simples fichiers Markdown : modifiez-les pour changer le style ou la méthode.
 
-Modèle et effort de réflexion : CRM → Modèles et réglages (Haiku 5.5, Sonnet 5.5, Opus 5.5 par défaut, Fable 5.2). Chaque
+Modèle et effort de réflexion : CRM → Modèles et réglages (Gemini 3.1 Pro par défaut, Gemini 3 Flash, Gemini 2.5 Flash, DeepSeek V4 Pro, DeepSeek V4 Flash ; « lister les modèles disponibles » interroge l'API avec votre clé, et un identifiant plus récent peut être saisi à la main). Chaque
 email envoyé garde son origine (skill, modèle, approche de l'objet) : le tableau de bord affiche le **taux de réponse** par
 origine, par modèle et par approche. Le taux d'ouverture n'est pas mesuré (pixel espion : consentement CNIL, délivrabilité).
 
-Configuration : variable `ANTHROPIC_API_KEY` sur Vercel (clé créée sur console.anthropic.com), puis redéployer.
+Configuration (une clé suffit, les deux permettent de comparer) :
+- `GEMINI_API_KEY` : clé créée sur aistudio.google.com (Get API key), sur un projet avec facturation activée (en version gratuite,
+  Google peut utiliser les contenus pour améliorer ses produits) ;
+- `DEEPSEEK_API_KEY` : clé créée sur platform.deepseek.com, compte crédité. Les données sont traitées en Chine (transfert hors UE).
+
+Puis redéployer.
 
 ## Sauvegarde et historique
 
@@ -197,7 +202,7 @@ GROUP BY 1, 2, 3 ORDER BY cout_usd DESC;
 | `BQ_LOCATION` | Défaut : `europe-west9` |
 | `ARCHIVE_ENABLED` | `false` pour couper l'archivage sans retirer la clé |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_REPLY_TO` | Envoi des emails du CRM (voir *CRM*) |
-| `ANTHROPIC_API_KEY` | Agent IA du CRM : arguments commerciaux et rédaction des emails (voir *Agent IA*) |
+| `GEMINI_API_KEY`, `DEEPSEEK_API_KEY` | Agent IA du CRM : arguments commerciaux et rédaction des emails (voir *Agent IA*) |
 
 ## Déploiement sur Vercel
 
