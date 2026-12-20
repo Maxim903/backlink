@@ -75,7 +75,17 @@ export type FormatId = (typeof formats)[number]["id"];
  * Starting prices are indicative, in US dollars; the final price depends on the website.
  */
 export const offer = {
-  niches: ["Home & garden", "Finance", "Travel", "Health & wellness", "Tech", "Food", "Law", "Sports", "B2B & SaaS", "Local businesses"],
+  /**
+   * Top-level categories of Google's content taxonomy (the one DataForSEO also uses),
+   * except "Adult" and "Sensitive Subjects", which we do not take on.
+   */
+  niches: [
+    "Arts & Entertainment", "Autos & Vehicles", "Beauty & Fitness", "Books & Literature", "Business & Industrial",
+    "Computers & Electronics", "Finance", "Food & Drink", "Games", "Health",
+    "Hobbies & Leisure", "Home & Garden", "Internet & Telecom", "Jobs & Education", "Law & Government",
+    "News", "Online Communities", "People & Society", "Pets & Animals", "Real Estate",
+    "Reference", "Science", "Shopping", "Sports", "Travel & Transportation",
+  ],
   priceFrom: { "link-insertion": 80, "guest-post": 150, "sponsored-post": 150 } satisfies Record<FormatId, number>,
   criteria: [
     { title: "A real audience", text: "Organic traffic that we check over several months, not a spike or bought visits." },
