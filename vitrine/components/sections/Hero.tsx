@@ -1,6 +1,6 @@
 import HeroVisual from "../HeroVisual";
 import StaticGraph from "../StaticGraph";
-import { hero } from "@/data/site";
+import { hero, offer } from "@/data/site";
 
 // Hero: the text (H1, the LCP element) is server-rendered above the visual.
 // The visual is decorative: the network of linked websites is described in the text.
@@ -22,6 +22,9 @@ export default function Hero() {
         <div className="pointer-events-auto mt-7 flex flex-wrap gap-3 md:mt-10 md:gap-4">
           <a href={hero.primary.href} className="rounded-full bg-accent px-5 py-3 md:px-6 md:py-3.5 font-medium text-white transition-colors hover:bg-ink">
             {hero.primary.label}
+          </a>
+          <a href={offer.cta.href} className="rounded-full border border-accent/50 bg-surface/70 px-5 py-3 md:px-6 md:py-3.5 font-medium text-accent transition-colors hover:border-accent hover:bg-surface">
+            {offer.cta.label}
           </a>
           <a href={hero.secondary.href} className="rounded-full border border-violet/50 bg-surface/70 px-5 py-3 md:px-6 md:py-3.5 font-medium text-violet transition-colors hover:border-violet hover:bg-surface">
             {hero.secondary.label}
