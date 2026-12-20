@@ -258,3 +258,39 @@ function decodeRow(fields: any[], row: any): Record<string, any> {
   fields.forEach((f, i) => { o[f.name] = decodeValue(f, row.f[i]?.v); });
   return o;
 }
+
+/** Lit un objet avec son numéro de génération (null s'il n'existe pas). */
+export async function downloadWithGeneration(name: string): Promise<{ body: Buffer; generation: string } | null> {
+  const { bucket } = gcpConfig;
+  const res = await fetch(
+    `https://storage.googleapis.com/storage/v1/b/${bucket}/o/${encodeURIComponent(name)}?alt=media`,
+    { headers: { Authorization: `Bearer ${await accessToken()}`, "Accept-Encoding": "identity" }, cache: "no-store" },
+  );
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    const j = await res.json().catch(() => ({}));
+    throw new Error(j.error?.message ?? `HTTP ${res.status} en lecture de ${name}`);
+  }
+  return { body: Buffer.from(await res.arrayBuffer()), generation: res.headers.get("x-goog-generation") ?? "0" };
+}
+
+export class GenerationConflict extends Error {}
+
+/**
+ * Remplace un objet seulement s'il est encore à la génération attendue ("0" = ne doit pas exister) :
+ * évite d'écraser une version enregistrée entre-temps depuis un autre onglet.
+ */
+export async function uploadIfGeneration(name: string, body: Buffer, contentType: string, generation: string): Promise<string> {
+  const { bucket } = gcpConfig;
+  const q = new URLSearchParams({ uploadType: "media", name, ifGenerationMatch: generation });
+  const res = await fetch(`https://storage.googleapis.com/upload/storage/v1/b/${bucket}/o?${q}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${await accessToken()}`, "Content-Type": contentType },
+    body: new Uint8Array(body),
+    cache: "no-store",
+  });
+  const json = await res.json().catch(() => ({}));
+  if (res.status === 412) throw new GenerationConflict("Le CRM a été modifié ailleurs entre-temps.");
+  if (!res.ok) throw new Error(json.error?.message ?? `HTTP ${res.status} en écriture de ${name}`);
+  return String(json.generation);
+}

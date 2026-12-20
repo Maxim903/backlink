@@ -7,6 +7,8 @@ import { fmt, normalizeDomain, parseList } from "@/lib/client";
 import { byTarget, bySource, linkingDomains, pairKey, pairsFromIntersection, pairsFromLocal, peersOf, sortPairs, type Pair, type PairMethod } from "@/lib/pairs";
 import { useTrafficEstimator } from "./useTraffic";
 import { FORMAT_LABEL, FORMAT_OFFER, sourceFormats, type LinkFormat } from "@/lib/linkFormat";
+import { useCrm } from "./crm/CrmProvider";
+import { STAGE_LABEL, upsertProspects, type Prospect } from "@/lib/crm";
 
 /** Limite de l'API domain_intersection : 20 domaines par appel. */
 const MAX_PEERS = 20;
@@ -26,6 +28,11 @@ export default function Step5Opportunities() {
   const [maxSpam, setMaxSpam] = useState(100);
   const [inBandOnly, setInBandOnly] = useState(false);
   const [view, setView] = useState<"pairs" | "sources" | "targets">("pairs");
+  const { crm, mutate: mutateCrm } = useCrm();
+  const [pickSources, setPickSources] = useState<Set<string>>(new Set());
+  const [pickTargets, setPickTargets] = useState<Set<string>>(new Set());
+  const [crmMsg, setCrmMsg] = useState<string | null>(null);
+  const inCrm = useMemo(() => new Map(crm.prospects.map((p) => [`${p.kind}|${p.domain}`, p])), [crm.prospects]);
   const estimate = useTrafficEstimator();
 
   const pool = state.selectedDomains;
@@ -152,6 +159,39 @@ export default function Step5Opportunities() {
   );
   const bandOf = (etv: number | null | undefined) =>
     etv == null ? "inconnu" : etv > state.trafficMax ? "geant" : etv < state.trafficMin ? "petit" : "ok";
+
+  const toggler = (set: (f: (s: Set<string>) => Set<string>) => void) => ({
+    onToggle: (k: string, on: boolean) => set((s) => { const n = new Set(s); if (on) n.add(k); else n.delete(k); return n; }),
+    onToggleAll: (keys: string[], on: boolean) => set((s) => { const n = new Set(s); keys.forEach((k) => (on ? n.add(k) : n.delete(k))); return n; }),
+  });
+
+  /** Ajoute au CRM les sources ou cibles choisies (mise à jour si déjà présentes). */
+  const addToCrm = (kind: "source" | "cible", domains: string[]) => {
+    const incoming: Omit<Prospect, "id" | "stage" | "createdAt" | "updatedAt">[] =
+      kind === "source"
+        ? sourceRows.filter((r) => domains.includes(r.source)).map((r) => {
+            const f = formats.get(r.source);
+            return {
+              domain: r.source, kind, related: r.targets, rank: r.rank, spamScore: r.spamScore, traffic: r.totalEtv ?? null,
+              format: f ? FORMAT_LABEL[f.format] : undefined, niche: state.niche || undefined, runId: state.runId,
+            };
+          })
+        : targetRows.filter((r) => domains.includes(r.target)).map((r) => ({
+            domain: r.target, kind,
+            related: sortPairs(state.pairs.filter((p) => p.target === r.target)).slice(0, 10).map((p) => p.source),
+            niche: state.niche || undefined, runId: state.runId,
+          }));
+    const { added, updated } = upsertProspects(crm, incoming);
+    mutateCrm((d) => upsertProspects(d, incoming).data);
+    setCrmMsg(`CRM : ${added} ajouté(s), ${updated} mis à jour. Retrouvez-les dans CRM → Prospects.`);
+    (kind === "source" ? setPickSources : setPickTargets)(new Set());
+  };
+
+  const crmColumn = (kind: "source" | "cible", domainOf: (r: any) => string) => ({
+    key: "crm", label: "CRM",
+    value: (r: any) => { const p = inCrm.get(`${kind}|${domainOf(r)}`); return p ? STAGE_LABEL[p.stage] : ""; },
+    render: (r: any) => { const p = inCrm.get(`${kind}|${domainOf(r)}`); return p ? <span className={`badge st-${p.stage}`}>{STAGE_LABEL[p.stage]}</span> : <span className="muted">–</span>; },
+  });
 
   const runTargets = Object.keys(state.pairRuns).sort();
   const shownPerTarget = useMemo(() => {
@@ -295,13 +335,25 @@ export default function Step5Opportunities() {
               {formatCoverage < sourceRows.length && " : pour les autres, récupérez à l'étape 4 les backlinks des sites de la niche liés (colonne « Lesquels » des couples)"}.
               Heuristique : à confirmer en ouvrant les exemples.
             </p>
+            <div className="actions">
+              <button className="btn sm" disabled={!pickSources.size} onClick={() => addToCrm("source", [...pickSources])}>
+                Ajouter la sélection au CRM ({pickSources.size})
+              </button>
+              <button className="btn ghost sm" disabled={!sourceRows.length} onClick={() => addToCrm("source", sourceRows.map((r) => r.source))}>
+                Tout ajouter ({sourceRows.length})
+              </button>
+              {crmMsg && <span className="ok-text small">{crmMsg}</span>}
+            </div>
             <DataTable
               rows={sourceRows}
               rowKey={(r) => r.source}
+              selected={pickSources}
+              {...toggler(setPickSources)}
               rowClass={(r) => (bandOf(r.totalEtv) === "geant" || bandOf(r.totalEtv) === "petit" ? "dim" : undefined)}
               exportName={`sources-${state.niche || "niche"}`}
               columns={[
                 { key: "source", label: "Source", render: (r) => <a href={`https://${r.source}`} target="_blank" rel="noreferrer noopener">{r.source}</a> },
+                crmColumn("source", (r) => r.source),
                 {
                   key: "format", label: "Format probable",
                   value: (r) => { const f = formats.get(r.source); return f ? FORMAT_LABEL[f.format] : ""; },
@@ -352,12 +404,24 @@ export default function Step5Opportunities() {
               ses concurrents mais pas vers elle. « Couples forts » : source liée à 3 pairs ou plus. Les domaines référents
               viennent du résumé de l&apos;étape 4 (cible et moyenne de ses pairs) : une cible en dessous de ses pairs a un retard à combler.
             </p>
+            <div className="actions">
+              <button className="btn sm" disabled={!pickTargets.size} onClick={() => addToCrm("cible", [...pickTargets])}>
+                Ajouter la sélection au CRM ({pickTargets.size})
+              </button>
+              <button className="btn ghost sm" disabled={!targetRows.length} onClick={() => addToCrm("cible", targetRows.map((r) => r.target))}>
+                Tout ajouter ({targetRows.length})
+              </button>
+              {crmMsg && <span className="ok-text small">{crmMsg}</span>}
+            </div>
             <DataTable
               rows={targetRows}
               rowKey={(r) => r.target}
+              selected={pickTargets}
+              {...toggler(setPickTargets)}
               exportName={`cibles-${state.niche || "niche"}`}
               columns={[
                 { key: "target", label: "Cible", render: (r) => <a href={`https://${r.target}`} target="_blank" rel="noreferrer noopener">{r.target}</a> },
+                crmColumn("cible", (r) => r.target),
                 { key: "pairs", label: "Couples (filtrés)", numeric: true },
                 { key: "strong", label: "Couples forts", numeric: true },
                 { key: "pairsTotal", label: "Couples (total)", numeric: true },

@@ -34,6 +34,37 @@ Pour chaque **domaine cible**, on cherche les **domaines sources** qui font des 
   - *Cibles* (acheteurs à démarcher) : une ligne par cible, avec le nombre de couples, les couples forts (source liée à 3 pairs ou plus), les meilleures sources, et ses domaines référents comparés à la moyenne de ses pairs (résumé de l'étape 4).
 - Recalculer une cible remplace ses couples. Les couples font partie du projet (sauvegarde cloud) et sont retrouvés par *Reconstituer* depuis BigQuery (méthode A).
 
+## CRM (activité commerciale)
+
+Entrée **CRM** de la barre latérale : pilotage de la prospection des **sources** (sites qui publient, vendeurs) et des **cibles** (clients, acheteurs), commun à tous les projets.
+
+- **Alimentation** : à l'étape Couples, vues *Sources* et *Cibles*, cocher des lignes puis *Ajouter la sélection au CRM* (ou *Tout ajouter*). Un domaine déjà présent est mis à jour (cibles / sources liées, rank, spam, trafic, format), jamais dupliqué. Ajout manuel possible.
+- **Pipeline** : À contacter → Contacté → Relancé → En négociation → Gagné / Perdu, et *Ne plus contacter* (envoi bloqué).
+- **Fiche prospect** : contact, email, téléphone, page contact, notes, prochaine action ; **email** à partir d'un modèle (variables `{{domaine}}`, `{{contact}}`, `{{niche}}`, `{{liés}}`, `{{signature}}`), envoyé depuis la console ; **noter une action** (réponse reçue, appel, note) ; **tarifs** de la source (article sponsorisé, insertion, annuaire…) ; commandes liées ; historique complet.
+- Après un email : le prospect passe *Contacté* (puis *Relancé*), une relance est planifiée (5 jours par défaut). Une réponse notée le fait passer *En négociation*.
+- **À faire** : relances en retard et du jour, premiers contacts, commandes à suivre (publication, facturation, encaissement).
+- **Commandes** : cible ← source, format, prix d'achat (prérempli avec le tarif de la source), prix de vente, marge, ancre, URL à lier, URL publiée, statut (Devis → Commandé → En rédaction → Publié → Facturé → Payé, ou Annulé).
+- **Tableau de bord** : relances, emails envoyés, taux de réponse, prospects par étape, chiffre d'affaires et marge réalisés (statuts Publié, Facturé, Payé), par mois.
+- **Sauvegarde** : tout le CRM est un document `gs://baklink/crm/crm.json.gz` (versionné par le bucket), copié aussi dans le navigateur. Une modification faite dans un autre onglet n'est jamais écrasée sans confirmation.
+- Les **réponses** des prospects arrivent dans votre messagerie (adresse `MAIL_FROM` ou `MAIL_REPLY_TO`) : les noter dans la fiche avec *Noter une action*.
+
+### Envoi des emails (SMTP)
+
+Variables à ajouter sur Vercel :
+
+| Variable | Exemple |
+|---|---|
+| `SMTP_HOST` | `smtp.gmail.com` · `smtp-relay.brevo.com` · `ssl0.ovh.net` |
+| `SMTP_PORT` | `587` (STARTTLS) ou `465` (SSL) |
+| `SMTP_USER` | identifiant SMTP |
+| `SMTP_PASSWORD` | mot de passe SMTP (Gmail : *mot de passe d'application*, compte avec validation en deux étapes) |
+| `MAIL_FROM` | `Prénom Nom <contact@votredomaine.fr>` |
+| `MAIL_REPLY_TO` | facultatif : adresse de réponse |
+
+Sans ces variables, la console reste utilisable : *Copier* le message, l'envoyer depuis votre messagerie, puis *Noter comme envoyé*.
+
+Chaque email porte la mention de désinscription (réglable) et un en-tête `List-Unsubscribe`. Prospection B2B : n'écrire qu'à des adresses professionnelles, en rapport avec l'activité du site, et passer en *Ne plus contacter* toute personne qui le demande.
+
 ## Sauvegarde et historique
 
 Rien de ce qui a été lancé n'est perdu, même si le cache du navigateur est vidé ou si la console est ouverte ailleurs :
@@ -144,6 +175,7 @@ GROUP BY 1, 2, 3 ORDER BY cout_usd DESC;
 | `BQ_DATASET` | Défaut : `backlinks` |
 | `BQ_LOCATION` | Défaut : `europe-west9` |
 | `ARCHIVE_ENABLED` | `false` pour couper l'archivage sans retirer la clé |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_REPLY_TO` | Envoi des emails du CRM (voir *CRM*) |
 
 ## Déploiement sur Vercel
 

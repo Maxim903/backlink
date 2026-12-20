@@ -13,6 +13,9 @@ import Step3Cleanup from "./Step3Cleanup";
 import Step4Backlinks from "./Step4Backlinks";
 import Step5Opportunities from "./Step5Opportunities";
 import History from "./History";
+import Crm from "./crm/Crm";
+import { CrmProvider, useCrm } from "./crm/CrmProvider";
+import { crmStats } from "@/lib/crm";
 import { fmt } from "@/lib/client";
 
 const STEPS = [
@@ -27,7 +30,9 @@ const STEPS = [
 export default function Console() {
   return (
     <StoreProvider>
-      <Shell />
+      <CrmProvider>
+        <Shell />
+      </CrmProvider>
     </StoreProvider>
   );
 }
@@ -42,7 +47,9 @@ const ARCHIVE_LABEL: Record<string, string> = { ok: "✓ archivé", partial: "�
 function Shell() {
   const { state, update, busy, ready, cloud, remote, projects } = useStore();
   const [step, setStep] = useState(0);
-  const [view, setView] = useState<"steps" | "history">("steps");
+  const [view, setView] = useState<"steps" | "history" | "crm">("steps");
+  const { crm, ready: crmReady } = useCrm();
+  const crmTodo = crmReady ? (() => { const s = crmStats(crm); return s.overdue + s.dueToday; })() : 0;
   const [status, setStatus] = useState<Status | null>(null);
   const [showLog, setShowLog] = useState(false);
   const keptKeywords = useFilteredKeywords();
@@ -86,6 +93,13 @@ function Shell() {
               <span className="step-count">{counts[i] ? fmt.int(counts[i]) : ""}</span>
             </button>
           ))}
+          <button className={`step-link crm-link ${view === "crm" ? "on" : ""}`} onClick={() => { setView("crm"); window.scrollTo(0, 0); }}>
+            <span className="step-num">✉</span>
+            <span className="step-title">CRM</span>
+            <span className={`step-count${crmTodo ? " todo-count" : ""}`} title={crmTodo ? "Relances à faire" : "Prospects"}>
+              {crmTodo ? fmt.int(crmTodo) : crmReady && crm.prospects.length ? fmt.int(crm.prospects.length) : ""}
+            </span>
+          </button>
           <button className={`step-link ${view === "history" ? "on" : ""}`} onClick={() => setView("history")}>
             <span className="step-num">⟲</span>
             <span className="step-title">Historique</span>
@@ -203,6 +217,8 @@ function Shell() {
 
         {!ready ? (
           <p className="muted">Chargement des projets…</p>
+        ) : view === "crm" ? (
+          <Crm />
         ) : view === "history" ? (
           <History onOpened={() => { setView("steps"); setStep(0); }} />
         ) : (
