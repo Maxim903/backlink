@@ -234,3 +234,34 @@ tr.current-row td { background: rgba(25, 128, 74, .06); }
 .badge.fmt-annuaire { background: #fff4dc; color: #8a5a00; }
 .badge.fmt-sitewide { background: var(--danger-soft); color: var(--danger); }
 .badge.fmt-forum { background: #eef0f3; color: #687080; }
+
+/* CRM */
+.warn-text { color: #b77900; }
+.crm-tabs { display: inline-flex; margin-bottom: 16px; flex-wrap: wrap; }
+.todo-count { background: var(--danger, #d33); color: #fff; border-radius: 999px; padding: 0 7px; font-weight: 600; }
+.badge.st-a_contacter { background: #eef0f3; color: #4a5160; }
+.badge.st-contacte { background: #e8efff; color: #1846c4; }
+.badge.st-relance { background: #efe8ff; color: #5a2dbd; }
+.badge.st-negociation { background: #fff4dc; color: #8a5a00; }
+.badge.st-gagne { background: #e3f5ea; color: #19804a; }
+.badge.st-perdu { background: #f3eded; color: #8d4b4b; }
+.badge.st-ne_plus_contacter { background: var(--danger-soft); color: var(--danger); }
+.funnel td { padding: 4px 8px; border: 0; }
+.bar-cell { width: 45%; }
+.bar { height: 10px; border-radius: 4px; background: var(--accent); min-width: 2px; }
+.bar.st-gagne { background: #19804a; } .bar.st-perdu, .bar.st-ne_plus_contacter { background: #c9a3a3; }
+.bar.st-negociation { background: #e0a100; } .bar.st-a_contacter { background: #b8bec9; }
+.prospect-title { margin: 2px 0 0; display: flex; gap: 10px; align-items: center; }
+.mt-s { margin-top: 8px; }
+.composer { border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-top: 10px; }
+.mail-edit { font-family: inherit; font-size: 13px; line-height: 1.5; }
+.mail-body { white-space: pre-wrap; font-family: inherit; font-size: 13px; background: var(--bg); padding: 10px; border-radius: 6px; margin: 6px 0; }
+.timeline { list-style: none; padding: 0; margin: 0; }
+.timeline li { border-left: 3px solid var(--line); padding: 6px 0 10px 12px; }
+.timeline li.tl-email { border-color: var(--accent); }
+.timeline li.tl-reponse { border-color: #19804a; }
+.timeline li.tl-commande { border-color: #e0a100; }
+.timeline li.tl-error { border-color: var(--danger); }
+details.template { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 8px; }
+details.template summary { cursor: pointer; }
+.order-status { padding: 2px 6px; font-size: 12px; }
